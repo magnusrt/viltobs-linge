@@ -11,7 +11,7 @@ Delt kart for å registrere hvor det er observert vilt ved Linge i Valldal (Fjor
   - De siste 90 døgnene og inntil 2 døgn fram: MET Nordic-modellen fra MET Norge (1 km oppløsning), via Open-Meteo.
   - Eldre tidspunkt: ERA5-reanalyse, som er grovere.
 - Hver observasjon viser koordinater i UTM 33 (EUREF89) og grader, med lenke til norgeibilder.no.
-- Alle med lenken ser de samme observasjonene. Kartet oppdateres hvert minutt.
+- Felles lagring: alle som har den felles koden ser de samme observasjonene og stedsnavnene, med navnet på den som la dem inn. Kan filtreres på navn.
 
 ## Prototype uten database
 
@@ -29,19 +29,27 @@ Delt kart for å registrere hvor det er observert vilt ved Linge i Valldal (Fjor
 
 Appen kan installeres (manifest og ikoner i `docs/`). En service worker (`docs/sw.js`) gjør at appen åpner uten nett, og kartbilder du har sett lagres på enheten (inntil 4000 bilder).
 
-Observasjoner lagres bare i nettleseren på enheten. Værdata hentes direkte fra Open-Meteo (MET Nordic), eller via `getWeather` i `Code.gs` når siden kjøres i Apps Script.
+Uten felles lagring ligger observasjonene bare i nettleseren på enheten. Værdata hentes direkte fra Open-Meteo (MET Nordic), eller via `getWeather` i `Code.gs` når siden kjøres i Apps Script.
 
 Snøforhold fylles ut fra NVEs snøkart (GridTimeSeries-API, temalag `sd` og `sdfsw`). Høyden for punktet hentes fra Kartverkets høyde-API (reserve: Open-Meteo). Ligger rutens snitthøyde mer enn 100 m fra punktets høyde, brukes ruten rundt som ligger nærmest i høyde. Regler: under 1 cm = Ingen, minst 2 cm nysnø siste døgn = Nysnø, under 10 cm = Flekkvis, ellers Dekket.
 
-NVE tillater ikke oppslag direkte fra nettsider, så snødataene hentes via et lite Apps Script (`nve-proxy/Code.gs`):
+### Felles lagring og snødata (Apps Script)
 
-1. Gå til [script.google.com](https://script.google.com) og velg **Nytt prosjekt**. Gi det navnet «Linge viltobs NVE».
-2. Slett innholdet i `Code.gs` og lim inn innholdet fra `nve-proxy/Code.gs`. Lagre.
-3. Velg funksjonen `test` øverst og trykk **Kjør**. Godkjenn tilgangen (Gå gjennom tillatelser → velg konto → Avansert → Gå til … → Tillat). Loggen skal vise snødybde fra NVE.
-4. **Distribuer → Ny distribusjon → Nettapp**. Kjør som: **Meg**. Hvem har tilgang: **Alle**. Trykk **Distribuer** og kopier nettapp-adressen (slutter på `/exec`).
-5. Sett adressen inn i `SNO_PROXY` øverst i skriptet i `docs/index.html`.
+Skriptet i `skript/Code.gs` gjør to ting for appen:
 
-Endrer du skriptet senere: **Distribuer → Administrer distribusjoner → rediger → Ny versjon**, så beholder du samme adresse.
+- **Felles lagring.** Observasjoner og stedsnavn lagres i Google-regnearket «Linge viltobs – data» (fanene Observasjoner og Stedsnavn), som skriptet lager selv. Appen må oppgi den felles koden. Hver enhet lagrer først lokalt og sender endringene når det er nett. Er samme observasjon endret på to enheter, vinner den siste endringen. Slettede rader blir liggende i arket med tidspunkt i kolonnen «Slettet». Retter du en verdi direkte i arket, vises rettelsen i appen.
+- **Snødata.** NVE tillater ikke oppslag direkte fra nettsider, så skriptet henter snødybde, nysnø og terrenghøyde.
+
+Oppsett:
+
+1. Gå til [script.google.com](https://script.google.com), velg **Nytt prosjekt** og kall det «Linge viltobs».
+2. Slett innholdet i `Code.gs`, lim inn `skript/Code.gs` og lagre.
+3. **Prosjektinnstillinger** (tannhjulet til venstre) → **Skriptegenskaper** → **Legg til skriptegenskap**. Egenskap: `KODE`, verdi: den felles koden. Lagre.
+4. Velg funksjonen `oppsett` og trykk **Kjør**. Godkjenn tilgangen (Gå gjennom tillatelser → velg konto → Avansert → Gå til … → Tillat). Loggen viser lenken til regnearket og om NVE svarer.
+5. **Distribuer → Ny distribusjon → Nettapp**. Kjør som: **Meg**. Hvem har tilgang: **Alle**. Kopier nettapp-adressen (slutter på `/exec`).
+6. Sett adressen inn i `SKRIPT_URL` øverst i skriptet i `docs/index.html`.
+
+Endrer du skriptet senere: **Distribuer → Administrer distribusjoner → rediger → Versjon: Ny versjon**, så beholder du samme adresse. Endrer dere koden, endrer du skriptegenskapen `KODE`, og alle skriver inn den nye koden under «Felles lagring» i appen.
 
 ## Filer
 
@@ -49,7 +57,7 @@ Endrer du skriptet senere: **Distribuer → Administrer distribusjoner → redig
 | --- | --- |
 | `Code.gs` | Server: lagring i regnearket og henting av værdata |
 | `Index.html` | Kartet, skjemaet og listen (Leaflet) |
-| `nve-proxy/Code.gs` | Lite Apps Script som henter snødata og terrenghøyde for prototypen |
+| `skript/Code.gs` | Apps Script for appen på GitHub Pages: felles lagring i regneark og snødata fra NVE |
 | `docs/` | Prototypen på GitHub Pages |
 
 ## Oppsett

@@ -238,6 +238,18 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .toggle[aria-pressed="true"] .sw2{background:var(--ok)}
 .toggle[aria-pressed="true"] .sw2::after{left:19px}
 .testrow{display:grid;gap:8px;margin-top:8px}
+.syncb{margin-left:auto;flex:none;display:inline-flex;align-items:center;gap:6px;border:1.5px solid var(--rule);background:var(--surface);color:var(--ink);padding:4px 10px 4px 8px;min-height:34px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer}
+.syncb .ic{width:20px;height:20px}
+.syncb[data-s="ok"] .ic{color:var(--ok)}
+.syncb[data-s="vent"]{border-style:dashed}
+.syncb[data-s="feil"]{color:var(--danger);border-color:var(--danger)}
+.syncb[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
+.syncb[aria-pressed="true"] .ic{color:inherit}
+.syncform{display:grid;gap:12px;margin-bottom:14px}
+.syncform .hint{margin-top:4px}
+.syncon{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.danger-chip{color:var(--danger)}
+.danger-chip.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
 .obsv{background:none;border:0}
 .obsv i{position:absolute;inset:0;border-radius:50%;background:#fff;border:2.5px solid #111}
 
@@ -326,6 +338,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
 
 <header class="appbar">
   <div class="brand"><b>Linge viltobs</b><span id="brand-sub">EUREF89 · UTM 33 · Valldal</span></div>
+  <button class="syncb" id="t-sync" type="button" hidden aria-pressed="false">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5h10.5a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.6 9.1 4.75 4.75 0 0 0 7 18.5z"/></svg><span id="sync-lbl">Koble til</span>
+  </button>
 </header>
 
 <nav class="toolbar" aria-label="Verktøy">
@@ -426,6 +441,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
   <h3>Art</h3>
   <div class="chips" id="flt-art"></div>
   <div class="links" style="margin-top:8px"><button class="link" type="button" id="flt-all">Vis alle</button><button class="link" type="button" id="flt-none">Skjul alle</button></div>
+  <h3 id="flt-obs-h" hidden>Lagt inn av</h3>
+  <div class="chips" id="flt-obs" hidden></div>
   <h3>Periode</h3>
   <div class="chips" id="flt-per"></div>
   <div class="row2 even" id="flt-custom" style="margin-top:10px" hidden>
@@ -440,6 +457,26 @@ input[type=number]{font-variant-numeric:tabular-nums}
     <p class="hint" id="ex-text"></p>
     <div><button class="chip" type="button" id="ex-toggle"></button></div>
   </div>
+</section>
+
+<!-- Felles lagring -->
+<section class="panel" id="p-sync" hidden aria-labelledby="sync-title">
+  <div class="panel-head">
+    <h2 id="sync-title">Felles lagring</h2>
+    <div class="links"><button class="link" type="button" data-close>Lukk</button></div>
+  </div>
+  <p class="sub" id="sync-state" aria-live="polite"></p>
+  <form id="sync-form" novalidate class="syncform">
+    <div class="f"><label for="sync-navn">Ditt navn</label><input id="sync-navn" maxlength="40" autocomplete="name" enterkeyhint="next"><p class="hint">Vises på observasjonene du legger inn.</p></div>
+    <div class="f"><label for="sync-kode">Felles kode</label><input id="sync-kode" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><p class="hint">Den samme koden for alle som skal dele observasjonene.</p></div>
+    <p class="err" id="sync-err" hidden></p>
+    <button class="save" type="submit" id="sync-save">Koble til</button>
+  </form>
+  <div class="syncon" id="sync-on" hidden>
+    <button class="chip" type="button" id="sync-now">Oppdater nå</button>
+    <button class="chip danger-chip" type="button" id="sync-off">Koble fra denne enheten</button>
+  </div>
+  <p class="hint" id="sync-about">Observasjonene og stedsnavnene lagres i et Google-regneark. De lagres på telefonen først og sendes når det er nett, så appen virker også uten dekning.</p>
 </section>
 
 <!-- Statistikk -->
@@ -476,9 +513,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const START = { lat: 62.2960, lon: 7.2000, zoom: 14 };   // Linge, Valldal
   const SIM_START = [62.299126, 7.237897];                  // valgt startpunkt: N 6 931 658  Ø 98 135 (UTM 33)
   const SIM_VER = 2;                                        // øk når startpunktet endres, så gamle lagrede punkt erstattes
-  // Nettapp-adressen til Apps Script-skriptet i nve-proxy/Code.gs (slutter på /exec).
-  // Tom: appen prøver NVE direkte, noe nettlesere vanligvis stopper.
-  const SNO_PROXY = '';
+  // Nettapp-adressen til Apps Script-skriptet i skript/Code.gs (slutter på /exec). Brukes til felles
+  // lagring og snødata. Tom: observasjoner lagres bare i nettleseren, og snødata hentes direkte fra NVE.
+  const SKRIPT_URL = '';
   const SPECIES = [['Hjort', 'Hj'], ['Rådyr', 'Rå']];
   const MARK = ['#257de0', '#f47230'];
   const HJORT_KAT = [['bukk', 'Bukk'], ['kolle', 'Kolle'], ['kalv', 'Kalv'], ['ungdyr', 'Ungdyr']];
@@ -634,7 +671,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     return `https://norgeibilder.no/?wkid=25833&is3d=false&xmin=${Math.round(u.e - r)}&xmax=${Math.round(u.e + r)}&ymin=${Math.round(u.n - r)}&ymax=${Math.round(u.n + r)}`;
   }
 
-  /* ================= Lagring (byttes mot Apps Script senere) ================= */
+  /* ================= Lagring ================= */
+  // Uten felles lagring ligger observasjonene bare i nettleseren (KEY). Med felles lagring ligger en kopi
+  // av regnearket i KEY_DB, og endringer venter i db.vent til de er sendt til skriptet.
   let storageOk = true, memData = null;
   function readAll() {
     try { const s = localStorage.getItem(KEY); return s == null ? null : JSON.parse(s); }
@@ -644,11 +683,34 @@ input[type=number]{font-variant-numeric:tabular-nums}
     memData = arr;
     try { localStorage.setItem(KEY, JSON.stringify(arr)); } catch (e) { storageOk = false; }
   }
+  const KEY_DB = 'viltobs-linge-db-v1';
+  const db = (() => { try { return JSON.parse(localStorage.getItem(KEY_DB) || 'null'); } catch (e) { return null; } })() || {};
+  db.obs = Array.isArray(db.obs) ? db.obs : [];
+  db.steder = Array.isArray(db.steder) ? db.steder : [];
+  db.vent = db.vent && typeof db.vent === 'object' ? db.vent : {};
+  db.vent.obs = db.vent.obs || {};
+  db.vent.steder = db.vent.steder || {};
+  const dbOn = () => !!(SKRIPT_URL && db.kode);
+  function dbSave() { try { localStorage.setItem(KEY_DB, JSON.stringify(db)); } catch (e) { storageOk = false; } }
+  const nVent = () => Object.keys(db.vent.obs).length + Object.keys(db.vent.steder).length;
   const Store = {
-    async list() { return readAll() || []; },
-    async save(o) { const all = readAll() || []; const i = all.findIndex(x => x.id === o.id); if (i >= 0) all[i] = o; else all.push(o); writeAll(all); return o; },
-    async remove(id) { writeAll((readAll() || []).filter(x => x.id !== id)); return true; },
-    async replaceAll(arr) { writeAll(arr); return arr; }
+    async list() { return dbOn() ? db.obs.slice() : (readAll() || []); },
+    async save(o) {
+      if (dbOn()) {
+        o.endret = Date.now();
+        const i = db.obs.findIndex(x => x.id === o.id); if (i >= 0) db.obs[i] = o; else db.obs.push(o);
+        db.vent.obs[o.id] = o; dbSave(); syncSoon(); return o;
+      }
+      const all = readAll() || []; const i = all.findIndex(x => x.id === o.id); if (i >= 0) all[i] = o; else all.push(o); writeAll(all); return o;
+    },
+    async remove(id) {
+      if (dbOn()) {
+        db.obs = db.obs.filter(x => x.id !== id);
+        db.vent.obs[id] = { id, slettet: true, endret: Date.now() }; dbSave(); syncSoon(); return true;
+      }
+      writeAll((readAll() || []).filter(x => x.id !== id)); return true;
+    },
+    async replaceAll(arr) { if (!dbOn()) writeAll(arr); return arr; }
   };
 
   /* Eksempeldata: tydelig merket, kan fjernes */
@@ -701,7 +763,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const state = {
     obs: [], mode: 'view', draft: null, draftMarker: null, draftLine: null, hiddenId: null,
     touched: { vaer: false, vind: false }, wxSeq: 0, panel: null,
-    filter: { skjul: new Set(prefs.skjul || []), periode: prefs.periode || 'alt', fra: prefs.fra || '', til: prefs.til || '' }
+    filter: { skjul: new Set(prefs.skjul || []), skjulObs: new Set(prefs.skjulObs || []), periode: prefs.periode || 'alt', fra: prefs.fra || '', til: prefs.til || '' },
+    openId: null
   };
   const selection = { art: '', vaer: '', vind: '', gikk: '', sno: '' };
 
@@ -883,12 +946,13 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const [a, b] = periodRange();
     return state.obs.filter(o => {
       if (state.filter.skjul.has(canon(o.art))) return false;
+      if (o.observator && state.filter.skjulObs.has(o.observator)) return false;
       const t = osloEpoch(o.tid);
       return !(t < a || t > b);
     });
   }
-  const filterActive = () => state.filter.skjul.size > 0 || state.filter.periode !== 'alt';
-  function saveFilter() { ui.save({ skjul: Array.from(state.filter.skjul), periode: state.filter.periode, fra: state.filter.fra, til: state.filter.til }); }
+  const filterActive = () => state.filter.skjul.size > 0 || state.filter.skjulObs.size > 0 || state.filter.periode !== 'alt';
+  function saveFilter() { ui.save({ skjul: Array.from(state.filter.skjul), skjulObs: Array.from(state.filter.skjulObs), periode: state.filter.periode, fra: state.filter.fra, til: state.filter.til }); }
 
   /* ================= Visning ================= */
   function popupEl(o) {
@@ -924,6 +988,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
       ['Vær', o.vaer || '–'], ['Vind fra', o.vind || '–'], ['Snø', o.sno || '–']
     ];
     if (o.fra) rows.push(['Sett fra', `${fmtDist(o.fra.avstand)}, peiling ${Math.round(o.fra.retning)}°`]);
+    if (o.observator) rows.push(['Lagt inn av', o.observator]);
     if (gps.pos) rows.push(['Fra deg nå', fmtDist(brgDist(gps.pos[0], gps.pos[1], o.lat, o.lon).dist)]);
     const dl = el('dl', null, rows.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })]));
     return el('div', { class: 'pp' },
@@ -960,8 +1025,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
         if (state.mode === 'range') { m.closePopup(); setRangeDir(e.latlng); }
         else if (isPlacing()) { m.closePopup(); map.panTo(e.latlng); }
       });
-      m.on('popupopen', () => { if (o.fra) sightLine(sightLayer, Object.assign({ to: [o.lat, o.lon] }, o.fra)); });
-      m.on('popupclose', () => sightLayer.clearLayers());
+      m.on('popupopen', () => { state.openId = o.id; if (o.fra) sightLine(sightLayer, Object.assign({ to: [o.lat, o.lon] }, o.fra)); });
+      m.on('popupclose', () => { if (state.openId === o.id) state.openId = null; sightLayer.clearLayers(); });
       m.addTo(markerLayer);
       markers.set(o.id, m);
     });
@@ -979,7 +1044,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     empty.textContent = state.obs.length === 0 ? 'Ingen observasjoner ennå. Trykk «Ny observasjon» og deretter i kartet for å legge inn den første.' : 'Ingen observasjoner passer filteret. Endre eller nullstill filteret.';
     const ul = $('#list');
     ul.replaceChildren(...items.map(o => {
-      const meta = [katText(o), o.gikk && o.gikk !== 'Ro' ? 'mot ' + o.gikk : (o.gikk === 'Ro' ? 'sto i ro' : ''), o.vaer, o.vind ? 'vind ' + o.vind : '', o.sno && o.sno !== 'Ingen' ? 'snø: ' + o.sno.toLowerCase() : ''].filter(Boolean).join(' · ');
+      const meta = [katText(o), o.gikk && o.gikk !== 'Ro' ? 'mot ' + o.gikk : (o.gikk === 'Ro' ? 'sto i ro' : ''), o.vaer, o.vind ? 'vind ' + o.vind : '', o.sno && o.sno !== 'Ingen' ? 'snø: ' + o.sno.toLowerCase() : '', o.observator].filter(Boolean).join(' · ');
       const b = el('button', { type: 'button' },
         el('span', { class: 'disc', style: `background:${markColor(o.art)};color:${inkOn(o.art)}`, text: abbr(o.art) }),
         el('span', { class: 'a' }, o.art + (o.antall > 1 ? ` ×${o.antall}` : ''), o.eksempel ? el('span', { class: 'ex', text: 'Eksempel' }) : null),
@@ -1002,8 +1067,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const nEx = state.obs.filter(o => o.eksempel).length;
     if (nEx) parts.push(el('span', { class: 'pill' }, `${nEx} eksempler vises`, el('button', { type: 'button', text: 'Fjern', onclick: removeExamples })));
     if (filterActive()) parts.push(el('span', { class: 'pill' }, `Filter: ${filtered().length} av ${state.obs.length}`, el('button', { type: 'button', text: 'Nullstill', onclick: resetFilter })));
+    if (dbOn() && db.feilGrunn) parts.push(el('span', { class: 'pill' }, db.feilGrunn === 'feil-kode' ? 'Felles lagring: feil kode' : 'Felles lagring er ikke klar', el('button', { type: 'button', text: 'Åpne', onclick: () => openPanel('p-sync') })));
     if (sim.on) parts.push(el('span', { class: 'pill' }, 'Simulert posisjon: Linge', el('button', { type: 'button', text: 'Slå av', onclick: () => setSim(false) })));
-    if (!navigator.onLine) parts.push(el('span', { class: 'pill', style: 'white-space:normal' }, 'Uten nett. Kartet viser bilder som er lagret på telefonen, og observasjoner lagres som vanlig.'));
+    if (!navigator.onLine) parts.push(el('span', { class: 'pill', style: 'white-space:normal' }, dbOn() ? 'Uten nett. Kartet viser bilder som er lagret på telefonen. Observasjoner lagres på telefonen og sendes når det er nett igjen.' : 'Uten nett. Kartet viser bilder som er lagret på telefonen, og observasjoner lagres som vanlig.'));
     if (state.mapFail && navigator.onLine) parts.push(el('span', { class: 'pill', style: 'white-space:normal' }, 'Ingen kartbilder lastet, verken fra Esri, Kartverket eller OpenStreetMap. Sjekk nettforbindelsen, eller om en annonseblokkering stopper dem.'));
     box.replaceChildren(...parts);
     $('#t-filter .dot').hidden = !filterActive();
@@ -1024,6 +1090,17 @@ input[type=number]{font-variant-numeric:tabular-nums}
         onclick: () => { on ? state.filter.skjul.add(a) : state.filter.skjul.delete(a); saveFilter(); renderAll(); }
       }, el('span', { class: 'sw', style: `background:${cssColor(a)}` }), a, el('span', { class: 'c', text: counts[a] }));
     }) : [el('p', { class: 'hint', text: 'Ingen arter registrert ennå.' })]));
+    const navn = {};
+    state.obs.forEach(o => { if (o.observator) navn[o.observator] = (navn[o.observator] || 0) + 1; });
+    const navnListe = Object.keys(navn).sort((a, b) => a.localeCompare(b, 'nb'));
+    $('#flt-obs-h').hidden = $('#flt-obs').hidden = !navnListe.length;
+    $('#flt-obs').replaceChildren(...navnListe.map(n => {
+      const on = !state.filter.skjulObs.has(n);
+      return el('button', {
+        type: 'button', class: 'chip' + (on ? '' : ' off'), 'aria-pressed': String(on),
+        onclick: () => { on ? state.filter.skjulObs.add(n) : state.filter.skjulObs.delete(n); saveFilter(); renderAll(); }
+      }, n, el('span', { class: 'c', text: navn[n] }));
+    }));
     $('#flt-per').replaceChildren(...PERIODER.map(([k, label]) => el('button', {
       type: 'button', class: 'chip', 'aria-pressed': String(state.filter.periode === k),
       onclick: () => { state.filter.periode = k; saveFilter(); renderAll(); }
@@ -1034,8 +1111,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const n = filtered().length;
     $('#flt-sum').textContent = `Viser ${n} av ${state.obs.length} observasjoner`;
     const nEx = state.obs.filter(o => o.eksempel).length;
-    $('#ex-text').textContent = nEx ? `${nEx} eksempler er lagt inn for å vise hvordan kartet og statistikken ser ut. Egne observasjoner påvirkes ikke.` : 'Ingen eksempler vises.';
+    $('#ex-text').textContent = dbOn() ? 'Eksempler vises ikke når felles lagring er i bruk.' : nEx ? `${nEx} eksempler er lagt inn for å vise hvordan kartet og statistikken ser ut. Egne observasjoner påvirkes ikke.` : 'Ingen eksempler vises.';
     $('#ex-toggle').textContent = nEx ? 'Fjern eksempler' : 'Legg inn eksempler';
+    $('#ex-toggle').hidden = dbOn();
     $('#sim-toggle').setAttribute('aria-pressed', String(sim.on));
     $('#sim-text').textContent = sim.on
       ? 'Appen later som du står på det oransje punktet. Dra punktet i kartet for å flytte deg. «Min posisjon» og avstanden «Fra deg nå» i observasjonene bruker denne posisjonen.'
@@ -1141,7 +1219,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   }
 
   /* ================= Paneler ================= */
-  const PANEL_BTN = { 'p-filter': '#t-filter', 'p-stats': '#t-stats', 'p-list': '#t-list' };
+  const PANEL_BTN = { 'p-filter': '#t-filter', 'p-stats': '#t-stats', 'p-list': '#t-list', 'p-sync': '#t-sync' };
   function openPanel(id) {
     if (state.mode !== 'view') return;
     const same = state.panel === id;
@@ -1154,10 +1232,11 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if (id === 'p-filter') renderFilter();
     if (id === 'p-stats') renderStats();
     if (id === 'p-list') renderList();
+    if (id === 'p-sync') openSync();
   }
   function closePanels() {
     if (!$('#p-sted').hidden) closeSted();
-    ['p-filter', 'p-stats', 'p-list'].forEach(id => { $('#' + id).hidden = true; });
+    ['p-filter', 'p-stats', 'p-list', 'p-sync'].forEach(id => { $('#' + id).hidden = true; });
     Object.values(PANEL_BTN).forEach(s => $(s).setAttribute('aria-pressed', 'false'));
     state.panel = null;
     document.body.classList.remove('has-panel');
@@ -1173,7 +1252,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     map.fitBounds(pts, { padding: [60, 60], maxZoom: 16 });
   });
 
-  function resetFilter() { state.filter = { skjul: new Set(), periode: 'alt', fra: '', til: '' }; saveFilter(); renderAll(); }
+  function resetFilter() { state.filter = { skjul: new Set(), skjulObs: new Set(), periode: 'alt', fra: '', til: '' }; saveFilter(); renderAll(); }
   $('#flt-reset').addEventListener('click', resetFilter);
   $('#flt-all').addEventListener('click', () => { state.filter.skjul.clear(); saveFilter(); renderAll(); });
   $('#flt-none').addEventListener('click', () => { state.obs.forEach(o => state.filter.skjul.add(canon(o.art))); saveFilter(); renderAll(); });
@@ -1469,10 +1548,203 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const KEY_STEDER = 'viltobs-linge-steder-v1';
   let stederMem = [];
   const Steder = {
-    list() { try { const v = localStorage.getItem(KEY_STEDER); return v ? JSON.parse(v) : []; } catch (e) { return stederMem; } },
-    saveAll(arr) { stederMem = arr; try { localStorage.setItem(KEY_STEDER, JSON.stringify(arr)); } catch (e) { storageOk = false; } }
+    list() {
+      if (dbOn()) return db.steder.map(s => Object.assign({}, s));
+      try { const v = localStorage.getItem(KEY_STEDER); return v ? JSON.parse(v) : []; } catch (e) { return stederMem; }
+    },
+    saveAll(arr) {
+      if (dbOn()) {
+        // finn det som er nytt, endret eller slettet siden forrige lagring
+        const now = Date.now(), old = new Map(db.steder.map(s => [s.id, s]));
+        arr.forEach(s => {
+          const p = old.get(s.id);
+          if (!p || p.navn !== s.navn || p.lat !== s.lat || p.lon !== s.lon) { s.endret = now; db.vent.steder[s.id] = Object.assign({}, s); }
+          old.delete(s.id);
+        });
+        old.forEach((s, id) => { db.vent.steder[id] = { id, slettet: true, endret: now }; });
+        db.steder = arr.map(s => Object.assign({}, s));
+        dbSave(); syncSoon(); return;
+      }
+      stederMem = arr; try { localStorage.setItem(KEY_STEDER, JSON.stringify(arr)); } catch (e) { storageOk = false; }
+    }
   };
   state.steder = Steder.list();
+
+  /* ================= Felles lagring: synkronisering ================= */
+  const sync = { busy: false, timer: null, again: false, last: 0 };
+  function syncSoon(ms) {
+    if (!dbOn()) return;
+    clearTimeout(sync.timer);
+    sync.timer = setTimeout(syncNow, ms == null ? 400 : ms);
+    renderSyncBtn();
+  }
+  async function postSkript(body, ms) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), ms || 30000);
+    try {
+      // tekst uten egne headere, så nettleseren ikke krever forhåndssjekk (CORS) av skriptet
+      const r = await fetch(SKRIPT_URL, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } finally { clearTimeout(timer); }
+  }
+  // Legg svaret fra regnearket inn i kopien på enheten, med endringene som fortsatt venter på toppen
+  function takeServer(r) {
+    const obs = new Map((r.obs || []).map(o => [o.id, o]));
+    Object.values(db.vent.obs).forEach(v => { if (v.slettet) obs.delete(v.id); else obs.set(v.id, v); });
+    const st = new Map((r.steder || []).map(x => [x.id, x]));
+    Object.values(db.vent.steder).forEach(v => { if (v.slettet) st.delete(v.id); else st.set(v.id, v); });
+    db.obs = Array.from(obs.values());
+    db.steder = Array.from(st.values());
+    db.synket = new Date().toISOString(); db.feil = ''; db.feilGrunn = '';
+    sync.last = Date.now();
+    dbSave();
+  }
+  const sigObs = arr => JSON.stringify(arr.map(o => [o.id, o.tid, o.art, o.antall, o.kat || null, o.gikk || '', o.vaer || '', o.vind || '', o.sno || '', o.lat, o.lon,
+    o.observator || '', o.vaerdata || '', o.snodata || '', o.fra || null]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+  const sigSted = arr => JSON.stringify(arr.map(x => [x.id, x.navn, x.lat, x.lon]).sort((a, b) => (a[0] < b[0] ? -1 : 1)));
+  // Vis kopien fra felles lagring. Tegner bare på nytt når noe faktisk er endret, og åpner en åpen observasjon igjen.
+  function applyDb(force) {
+    const nyObs = sigObs(db.obs) !== sigObs(state.obs), nySted = sigSted(db.steder) !== sigSted(state.steder);
+    if (!force && !nyObs && !nySted) return;
+    const openId = state.openId;
+    state.obs = db.obs.slice();
+    state.steder = db.steder.map(x => Object.assign({}, x));
+    if (force || nySted) renderSteder();
+    if (force || nyObs) {
+      renderAll();
+      const m = openId && markers.get(openId);
+      if (m && state.mode === 'view') m.openPopup();
+    } else renderStatus();
+  }
+  async function syncNow() {
+    clearTimeout(sync.timer);
+    if (!dbOn()) return null;
+    if (sync.busy) { sync.again = true; return null; }
+    if (!navigator.onLine) { renderSyncBtn(); return null; }
+    sync.busy = true; renderSyncBtn(); renderSyncPanel();
+    const sendt = { obs: Object.values(db.vent.obs), steder: Object.values(db.vent.steder) };
+    let r;
+    try { r = await postSkript({ fn: 'synk', kode: db.kode, obs: sendt.obs, steder: sendt.steder }); }
+    catch (e) { r = { ok: false, feil: 'Fikk ikke kontakt med den felles lagringen.', nett: true }; }
+    sync.busy = false;
+    if (!r || !r.ok || !Array.isArray(r.obs)) {
+      db.feil = (r && r.feil) || 'Uventet svar fra den felles lagringen.';
+      db.feilGrunn = (r && r.grunn) || (r && r.nett ? '' : 'svar');
+      dbSave(); renderSyncBtn(); renderSyncPanel(); renderStatus();
+      return r;
+    }
+    // det som ble sendt er lagret, med mindre det er endret igjen mens vi ventet
+    sendt.obs.forEach(x => { const v = db.vent.obs[x.id]; if (v && v.endret === x.endret) delete db.vent.obs[x.id]; });
+    sendt.steder.forEach(x => { const v = db.vent.steder[x.id]; if (v && v.endret === x.endret) delete db.vent.steder[x.id]; });
+    takeServer(r);
+    applyDb(false);
+    renderSyncBtn(); renderSyncPanel(); renderStatus();
+    if (sync.again || nVent()) { sync.again = false; if (nVent()) syncSoon(300); }
+    return r;
+  }
+
+  function renderSyncBtn() {
+    const b = $('#t-sync');
+    b.hidden = !SKRIPT_URL;
+    if (!SKRIPT_URL) return;
+    const n = nVent();
+    let s = 'av', lbl = 'Koble til', title = 'Del observasjonene med de andre';
+    if (dbOn()) {
+      if (sync.busy) { s = 'busy'; lbl = 'Sender …'; title = 'Oppdaterer felles lagring'; }
+      else if (db.feilGrunn) { s = 'feil'; lbl = 'Feil'; title = db.feil || 'Felles lagring virker ikke'; }
+      else if (n) { s = 'vent'; lbl = `${n} venter`; title = `${n} endringer er ikke sendt ennå`; }
+      else { s = 'ok'; lbl = 'Delt'; title = 'Alt er lagret i felles lagring'; }
+    }
+    b.dataset.s = s;
+    $('#sync-lbl').textContent = lbl;
+    b.title = title;
+  }
+  const klokke = iso => { try { return new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return ''; } };
+  function renderSyncPanel() {
+    if ($('#p-sync').hidden) return;
+    const on = dbOn(), n = nVent();
+    let txt;
+    if (!on) {
+      txt = 'Observasjonene ligger nå bare i denne nettleseren. Skriv navnet ditt og den felles koden for å dele observasjoner og stedsnavn med de andre. Det som bare ligger på denne enheten nå, blir ikke med.';
+    } else {
+      const parts = [`Koblet til som ${db.navn}. ${db.obs.length} observasjoner og ${db.steder.length} stedsnavn er delt.`];
+      if (sync.busy) parts.push('Oppdaterer …');
+      else if (db.feil) parts.push(db.feil + (db.feilGrunn === 'feil-kode' ? ' Skriv inn den nye koden.' : ''));
+      else if (db.synket) parts.push(`Sist oppdatert ${klokke(db.synket)}.`);
+      if (n) parts.push(`${n} ${n === 1 ? 'endring venter' : 'endringer venter'} på å bli sendt${navigator.onLine ? '' : ' når det er nett'}.`);
+      txt = parts.join(' ');
+    }
+    $('#sync-state').textContent = txt;
+    $('#sync-save').textContent = on ? 'Lagre' : 'Koble til';
+    $('#sync-on').hidden = !on;
+    $('#sync-now').disabled = sync.busy;
+  }
+  function openSync() {
+    $('#sync-navn').value = db.navn || '';
+    $('#sync-kode').value = db.kode || '';
+    $('#sync-err').hidden = true;
+    disarmOff();
+    renderSyncPanel();
+  }
+  const syncErr = t => { $('#sync-err').textContent = t; $('#sync-err').hidden = false; };
+  $('#t-sync').addEventListener('click', () => openPanel('p-sync'));
+  $('#sync-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const navn = $('#sync-navn').value.trim().replace(/\s+/g, ' ');
+    const kode = $('#sync-kode').value.trim();
+    if (!navn) { syncErr('Skriv navnet ditt.'); $('#sync-navn').focus(); return; }
+    if (!kode) { syncErr('Skriv inn den felles koden.'); $('#sync-kode').focus(); return; }
+    $('#sync-err').hidden = true;
+    if (dbOn() && kode === db.kode && !db.feilGrunn) {
+      db.navn = navn; dbSave(); renderSyncPanel(); toast('Navnet er lagret'); return;
+    }
+    if (!navigator.onLine) { syncErr('Du er uten nett. Koble til når du har dekning.'); return; }
+    const btn = $('#sync-save');
+    btn.disabled = true; btn.textContent = 'Kobler til …';
+    let r = null;
+    const sendt = { obs: Object.values(db.vent.obs), steder: Object.values(db.vent.steder) };
+    try { r = await postSkript({ fn: 'synk', kode, obs: sendt.obs, steder: sendt.steder }); } catch (err) { r = null; }
+    btn.disabled = false;
+    if (!r) { renderSyncPanel(); syncErr('Fikk ikke kontakt med den felles lagringen. Sjekk nettet og prøv igjen.'); return; }
+    if (!r.ok || !Array.isArray(r.obs)) { renderSyncPanel(); syncErr(r.feil || 'Det gikk ikke å koble til.'); return; }
+    const forste = !db.kode;
+    db.kode = kode; db.navn = navn;
+    sendt.obs.forEach(x => { const v = db.vent.obs[x.id]; if (v && v.endret === x.endret) delete db.vent.obs[x.id]; });
+    sendt.steder.forEach(x => { const v = db.vent.steder[x.id]; if (v && v.endret === x.endret) delete db.vent.steder[x.id]; });
+    takeServer(r);
+    applyDb(true);
+    renderSyncBtn(); renderSyncPanel(); renderStatus();
+    toast(forste ? `Koblet til. ${r.obs.length} observasjoner hentet fra felles lagring.` : 'Koden er oppdatert');
+  });
+  $('#sync-now').addEventListener('click', async () => {
+    const r = await syncNow();
+    if (r && r.ok) toast('Felles lagring er oppdatert');
+    else if (!navigator.onLine) toast('Uten nett. Endringene sendes når det er nett.', true);
+  });
+  let offTimer = null;
+  function disarmOff() {
+    clearTimeout(offTimer);
+    const b = $('#sync-off');
+    b.classList.remove('armed'); b.textContent = 'Koble fra denne enheten';
+  }
+  $('#sync-off').addEventListener('click', () => {
+    const b = $('#sync-off');
+    if (!b.classList.contains('armed')) {
+      const n = nVent();
+      b.classList.add('armed');
+      b.textContent = n ? `Trykk igjen. ${n} ${n === 1 ? 'endring' : 'endringer'} er ikke sendt og går tapt` : 'Trykk igjen for å koble fra';
+      offTimer = setTimeout(disarmOff, 5000);
+      return;
+    }
+    disarmOff();
+    db.kode = ''; db.obs = []; db.steder = []; db.vent = { obs: {}, steder: {} }; db.synket = null; db.feil = ''; db.feilGrunn = '';
+    dbSave();
+    state.obs = readAll() || [];
+    state.steder = Steder.list();
+    renderSteder(); renderAll(); renderSyncBtn(); openSync();
+    toast('Koblet fra. Appen viser igjen det som bare ligger på denne enheten.');
+  });
 
   function renderSteder() {
     stedLayer.clearLayers();
@@ -1698,7 +1970,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     closePanels();
     map.closePopup();
     setMode('edit');
-    state.draft = { id: o.id || null, lat: o.lat, lon: o.lon, fra: o.fra ? Object.assign({}, o.fra) : null, vaerdata: o.vaerdata || '', snodata: o.snodata || '', eksempel: !!o.eksempel, registrert: o.registrert || null };
+    state.draft = { id: o.id || null, lat: o.lat, lon: o.lon, fra: o.fra ? Object.assign({}, o.fra) : null, vaerdata: o.vaerdata || '', snodata: o.snodata || '', eksempel: !!o.eksempel, registrert: o.registrert || null, observator: o.observator || '' };
     state.touched = { vaer: !isNew, vind: !isNew, sno: !isNew };
     $('#form-title').textContent = isNew ? 'Ny observasjon' : 'Rediger observasjon';
     const art0 = o.art ? canon(o.art) : (isNew ? (ui.load().sisteArt || '') : '');
@@ -1810,9 +2082,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
   // Rutene rundt punktet. Via Apps Script-skriptet når det er satt opp (NVE tillater ikke
   // oppslag direkte fra nettsider), ellers direkte fra NVE.
   async function snowCells(u, lat, lon, day) {
-    if (SNO_PROXY) {
+    if (SKRIPT_URL) {
       const q = new URLSearchParams({ fn: 'sno', x: Math.round(u.e), y: Math.round(u.n), lat: lat.toFixed(5), lon: lon.toFixed(5), dag: day });
-      const j = await fetchJson(`${SNO_PROXY}?${q}`, 30000);
+      const j = await fetchJson(`${SKRIPT_URL}?${q}`, 30000);
       if (!j || !j.ok || !Array.isArray(j.celler)) throw new Error((j && j.feil) || 'Ugyldig svar');
       const cells = j.celler.map(c => Object.assign({ x: c.x, y: c.y, center: !c.dx && !c.dy, failed: !c.sd },
         parseGts(c.sd), { ny: c.ny ? parseGts(c.ny).cm : null }));
@@ -1907,7 +2179,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
       lat: Math.round(d.lat * 1e6) / 1e6, lon: Math.round(d.lon * 1e6) / 1e6,
       fra: d.fra ? { lat: Math.round(d.fra.lat * 1e6) / 1e6, lon: Math.round(d.fra.lon * 1e6) / 1e6, retning: Math.round(d.fra.retning), avstand: Math.round(d.fra.avstand) } : null,
       vaerdata: d.vaerdata || '',
-      snodata: d.snodata || ''
+      snodata: d.snodata || '',
+      observator: d.observator || (dbOn() ? db.navn || '' : '')
     };
     await Store.save(o);
     const i = state.obs.findIndex(x => x.id === o.id);
@@ -1915,7 +2188,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if (state.filter.skjul.has(art)) { state.filter.skjul.delete(art); saveFilter(); }
     closeForm();
     renderAll();
-    toast(storageOk ? 'Observasjonen er lagret i denne nettleseren' : 'Lagret midlertidig. Nettleseren tillater ikke lagring, så den forsvinner når siden lukkes.', !storageOk);
+    if (dbOn()) toast(navigator.onLine ? 'Observasjonen er lagret og deles med de andre' : 'Observasjonen er lagret på telefonen og sendes når det er nett');
+    else toast(storageOk ? 'Observasjonen er lagret i denne nettleseren' : 'Lagret midlertidig. Nettleseren tillater ikke lagring, så den forsvinner når siden lukkes.', !storageOk);
     const m = markers.get(o.id);
     if (m) m.openPopup();
     else toast('Lagret, men skjult av periodefilteret', false);
@@ -1946,6 +2220,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
       writeAll(data);
     }
     state.obs = Array.isArray(data) ? data : [];
+    if (dbOn()) state.obs = db.obs.slice();
     // Kartet starter der du er: på den simulerte posisjonen, eller på ekte GPS hvis posisjon allerede er tillatt
     if (sim.on) { applySim(false); map.setView(sim.pos, START.zoom, { animate: false }); }
     else if (navigator.permissions && navigator.permissions.query) {
@@ -1955,8 +2230,13 @@ input[type=number]{font-variant-numeric:tabular-nums}
     renderAll();
     // aldersringene oppdateres hver halvtime
     setInterval(() => { if (state.mode === 'view' && !document.body.classList.contains('popup-open')) renderMarkers(); }, 30 * 60e3);
-    window.addEventListener('online', renderStatus);
-    window.addEventListener('offline', renderStatus);
+    window.addEventListener('online', () => { renderStatus(); renderSyncBtn(); syncSoon(0); });
+    window.addEventListener('offline', () => { renderStatus(); renderSyncBtn(); renderSyncPanel(); });
+    renderSyncBtn();
+    syncSoon(0);
+    // hent andres observasjoner jevnlig mens appen er åpen
+    setInterval(() => { if (document.visibilityState === 'visible') syncSoon(0); }, 3 * 60e3);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - sync.last > 30e3) syncSoon(0); });
     const canSW = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')
       && !/googleusercontent\.com$|script\.google\.com$/.test(location.hostname);
     if (canSW) navigator.serviceWorker.register('sw.js').catch(() => { /* appen virker også uten */ });
