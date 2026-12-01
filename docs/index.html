@@ -25,7 +25,7 @@
   --ink:#111111; --ink-2:#565656; --line-soft:#CFCFCA; --rule:#111111;
   --brand:#FFFFFF; --brand-ink:#111111; --accent:#C8231B; --accent-ink:#FFFFFF;
   --chip-bg:#FFFFFF; --chip-on-bg:#111111; --chip-on-ink:#FFFFFF;
-  --ok:#1F6B3A; --danger:#C8231B;
+  --ok:#1F6B3A; --danger:#C8231B; --jeger:#7B2FA3;
   --seq:#7A4A22; --seq-ink:#FFFFFF; --empty:#EFEFEB; --grid:#E4E4DF; --axis:#111111;
   --s0:#7D857E; --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; --s5:#ee7fac; --s6:#008a17; --s7:#6a4ce2;
   --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
@@ -223,6 +223,12 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .mk svg{display:block;overflow:visible;filter:drop-shadow(0 1px 3px rgba(0,0,0,.55))}
 .mk text{font:700 11.5px/1 var(--display);letter-spacing:.02em}
 .mk .badge{position:absolute;transform:translate(-50%,-50%);font:600 11px/1 var(--body);background:#111;color:#fff;border:1.5px solid #fff;border-radius:999px;padding:2px 5px;font-variant-numeric:tabular-nums}
+.jegermk{background:none;border:0}
+.jeger{position:absolute;left:0;top:0;display:flex;align-items:center;gap:5px;white-space:nowrap;cursor:pointer}
+.jeger i{width:18px;height:18px;flex:none;border-radius:50%;background:var(--jeger);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.jeger span{font:600 12.5px/1.2 var(--display);letter-spacing:.03em;color:#fff;background:var(--jeger);padding:2px 6px;box-shadow:0 1px 3px rgba(0,0,0,.4)}
+.jeger small{font:500 11.5px/1 var(--body);margin-left:6px;opacity:.9}
+.jeger.gammel i,.jeger.gammel span{background:#6E6E73}
 .me{background:none;border:0}
 .me i{position:absolute;inset:6px;border-radius:50%;background:#fff;box-shadow:0 0 0 3px #111,0 0 0 6px rgba(255,255,255,.65),0 2px 8px rgba(0,0,0,.5)}
 .me i::after{content:"";position:absolute;inset:4px;border-radius:50%;background:#111}
@@ -839,6 +845,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const stedLayer = L.layerGroup();
   overlays[STEDER] = stedLayer;
   if (prefs.stedVis !== false) stedLayer.addTo(map);
+  const JEGERE = 'Jegere';
+  const jegerLayer = L.layerGroup();
+  overlays[JEGERE] = jegerLayer;
+  if (prefs.jegerVis !== false) jegerLayer.addTo(map);
   L.control.layers(base, overlays, { position: 'topright', collapsed: true }).addTo(map);
   const NameCtl = L.Control.extend({
     options: { position: 'topright' },
@@ -859,8 +869,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
     health[e.name] = { ok: 0, err: 0, failed: false };
     ui.save({ lag: e.name });
   });
-  map.on('overlayadd', e => ui.save(e.name === STEDER ? { stedVis: true } : { overlay: true }));
-  map.on('overlayremove', e => ui.save(e.name === STEDER ? { stedVis: false } : { overlay: false }));
+  map.on('overlayadd', e => ui.save(e.name === STEDER ? { stedVis: true } : e.name === JEGERE ? { jegerVis: true } : { overlay: true }));
+  map.on('overlayremove', e => ui.save(e.name === STEDER ? { stedVis: false } : e.name === JEGERE ? { jegerVis: false } : { overlay: false }));
 
   const markerLayer = L.layerGroup().addTo(map);
   const sightLayer = L.layerGroup().addTo(map);
@@ -1347,6 +1357,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if (sim.on) return;
     gps.pos = [p.coords.latitude, p.coords.longitude];
     gps.acc = p.coords.accuracy;
+    gps.fixAt = Date.now();
+    if (dbOn() && !jeg.sendtPos) posTick(true);
     if (!gps.marker) {
       placeMe(gps.pos, gps.acc, false);
     } else {
@@ -1646,6 +1658,78 @@ input[type=number]{font-variant-numeric:tabular-nums}
     return r;
   }
 
+  /* ================= Jegere: posisjonen deles mens appen er åpen ================= */
+  const JEGER_MS = 60e3, FALM_MS = 5 * 60e3, JEGER_FARGE = '#7B2FA3';
+  if (!db.enhet) { db.enhet = uid().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 32); dbSave(); }
+  const jeg = { busy: false, last: 0, data: [], skew: 0, sendtPos: false, openId: null };
+  async function posTick(force) {
+    if (!dbOn() || jeg.busy || !navigator.onLine || document.visibilityState === 'hidden') return;
+    if (!force && Date.now() - jeg.last < JEGER_MS - 5e3) return;
+    jeg.busy = true; jeg.last = Date.now();
+    const body = { fn: 'pos', kode: db.kode, enhet: db.enhet, navn: db.navn };
+    const fersk = gps.pos && (sim.on || (gps.fixAt && Date.now() - gps.fixAt < 2 * 60e3));
+    if (fersk) { body.lat = gps.pos[0]; body.lon = gps.pos[1]; body.acc = gps.acc; body.sim = sim.on; }
+    try {
+      const r = await postSkript(body, 25000);
+      if (r && r.ok && Array.isArray(r.jegere)) {
+        if (fersk) jeg.sendtPos = true;
+        jeg.data = r.jegere; jeg.skew = isFinite(r.naa) ? Date.now() - r.naa : 0;
+        renderJegere();
+      }
+    } catch (e) { /* prøver igjen om et minutt */ }
+    jeg.busy = false;
+  }
+  function kortAlder(ms) {
+    const m = Math.floor(ms / 60e3);
+    if (m < 1) return 'nå';
+    if (m < 60) return `${m} min`;
+    return `${Math.floor(m / 60)} t ${m % 60} min`;
+  }
+  const klokkeslett = t => { try { return new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', hour: '2-digit', minute: '2-digit' }).format(new Date(t)); } catch (e) { return ''; } };
+  function jegerPopup(j) {
+    const alder = Math.max(0, Date.now() - jeg.skew - j.t), farge = alder > FALM_MS ? '#6E6E73' : JEGER_FARGE;
+    const rows = [['Oppdatert', `kl. ${klokkeslett(j.t)} (${alder < 60e3 ? 'nå nettopp' : 'for ' + kortAlder(alder) + ' siden'})`]];
+    if (isFinite(j.acc) && j.acc != null) rows.push(['Nøyaktighet', `±${j.acc} m`]);
+    if (gps.pos) rows.push(['Fra deg', fmtDist(brgDist(gps.pos[0], gps.pos[1], j.lat, j.lon).dist)]);
+    if ((j.spor || []).length > 1) rows.push(['Spor', 'Prikket linje viser siste time']);
+    return el('div', { class: 'pp' },
+      el('h4', null, el('span', { class: 'sw', style: `background:${farge}` }), j.navn || 'Ukjent'),
+      el('p', { class: 'when', text: j.sim ? 'Jeger · simulert posisjon' : 'Jeger' }),
+      el('dl', null, rows.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: v })])),
+      el('p', { class: 'src', text: 'Posisjonen sendes bare mens appen er åpen på skjermen, og kan være gammel. Bruk den aldri til å avgjøre om det er trygt å skyte.' }),
+      el('p', { class: 'coords', text: coordText(j.lat, j.lon) }));
+  }
+  function renderJegere() {
+    const openId = jeg.openId;
+    jegerLayer.clearLayers();
+    if (!dbOn()) return;
+    const now = Date.now() - jeg.skew;
+    jeg.data.forEach(j => {
+      if (j.enhet === db.enhet || !isFinite(j.lat) || !isFinite(j.lon)) return;
+      const alder = Math.max(0, now - j.t), gammel = alder > FALM_MS;
+      const farge = gammel ? '#6E6E73' : JEGER_FARGE;
+      const spor = (j.spor || []).map(p => [p[0], p[1]]);
+      if (spor.length > 1) {
+        jegerLayer.addLayer(L.polyline(spor, { color: '#fff', weight: 5, opacity: .7, interactive: false }));
+        jegerLayer.addLayer(L.polyline(spor, { color: farge, weight: 2.5, dashArray: '1 6', lineCap: 'round', interactive: false }));
+      }
+      const label = el('div', { class: 'jeger' + (gammel ? ' gammel' : '') }, el('i'),
+        el('span', null, j.navn || 'Ukjent', el('small', { text: kortAlder(alder) + (j.sim ? ' · sim' : '') })));
+      const m = L.marker([j.lat, j.lon], {
+        icon: L.divIcon({ html: label, className: 'jegermk', iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -10] }),
+        zIndexOffset: 800, keyboard: false, title: `${j.navn || 'Ukjent'}, ${kortAlder(alder)}`
+      }).bindPopup(() => jegerPopup(j), { maxWidth: 280, autoPanPaddingTopLeft: [10, 150], autoPanPaddingBottomRight: [10, 110] });
+      m.on('popupopen', () => { jeg.openId = j.enhet; });
+      m.on('popupclose', () => { if (jeg.openId === j.enhet) jeg.openId = null; });
+      m.on('click', e => {
+        if (state.mode === 'range') { m.closePopup(); setRangeDir(e.latlng); }
+        else if (isPlacing()) { m.closePopup(); map.panTo(e.latlng); }
+      });
+      jegerLayer.addLayer(m);
+      if (openId === j.enhet && state.mode === 'view') setTimeout(() => m.openPopup(), 0);
+    });
+  }
+
   function renderSyncBtn() {
     const b = $('#t-sync');
     b.hidden = !SKRIPT_URL;
@@ -1668,13 +1752,16 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const on = dbOn(), n = nVent();
     let txt;
     if (!on) {
-      txt = 'Observasjonene ligger nå bare i denne nettleseren. Skriv navnet ditt og den felles koden for å dele observasjoner og stedsnavn med de andre. Det som bare ligger på denne enheten nå, blir ikke med.';
+      txt = 'Observasjonene ligger nå bare i denne nettleseren. Skriv navnet ditt og den felles koden for å dele observasjoner, stedsnavn og posisjonen din med de andre. Det som bare ligger på denne enheten nå, blir ikke med.';
     } else {
       const parts = [`Koblet til som ${db.navn}. ${db.obs.length} observasjoner og ${db.steder.length} stedsnavn er delt.`];
       if (sync.busy) parts.push('Oppdaterer …');
       else if (db.feil) parts.push(db.feil + (db.feilGrunn === 'feil-kode' ? ' Skriv inn den nye koden.' : ''));
       else if (db.synket) parts.push(`Sist oppdatert ${klokke(db.synket)}.`);
       if (n) parts.push(`${n} ${n === 1 ? 'endring venter' : 'endringer venter'} på å bli sendt${navigator.onLine ? '' : ' når det er nett'}.`);
+      parts.push(sim.on ? 'Mens appen er åpen, deler du den simulerte posisjonen med de andre jegerne.'
+        : gps.pos ? 'Mens appen er åpen, deles posisjonen din med de andre jegerne hvert minutt.'
+        : 'Posisjonen din deles med de andre jegerne når appen får tilgang til den.');
       txt = parts.join(' ');
     }
     $('#sync-state').textContent = txt;
@@ -1718,6 +1805,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
     applyDb(true);
     renderSyncBtn(); renderSyncPanel(); renderStatus();
     toast(forste ? `Koblet til. ${r.obs.length} observasjoner hentet fra felles lagring.` : 'Koden er oppdatert');
+    if (!sim.on) startGps(false);
+    posTick(true);
   });
   $('#sync-now').addEventListener('click', async () => {
     const r = await syncNow();
@@ -1740,6 +1829,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
       return;
     }
     disarmOff();
+    if (navigator.onLine) postSkript({ fn: 'pos', kode: db.kode, enhet: db.enhet, slett: true }, 15000).catch(() => { /* forsvinner ved midnatt */ });
+    jeg.data = []; jeg.sendtPos = false; jegerLayer.clearLayers();
     db.kode = ''; db.obs = []; db.steder = []; db.vent = { obs: {}, steder: {} }; db.synket = null; db.feil = ''; db.feilGrunn = '';
     dbSave();
     state.obs = readAll() || [];
@@ -2247,8 +2338,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
     // Kartet starter der du er: på den simulerte posisjonen, eller på ekte GPS hvis posisjon allerede er tillatt
     if (sim.on) { applySim(false); map.setView(sim.pos, START.zoom, { animate: false }); }
     else if (navigator.permissions && navigator.permissions.query) {
-      navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') startGps(true); }).catch(() => { /* bruk standardutsnittet */ });
-    }
+      // Med felles lagring deles posisjonen, så GPS startes (og spør om lov) også når den ikke er tillatt ennå
+      navigator.permissions.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') startGps(true); else if (dbOn()) startGps(false); })
+        .catch(() => { if (dbOn()) startGps(false); });
+    } else if (dbOn()) startGps(false);
     renderSteder();
     renderAll();
     // aldersringene oppdateres hver halvtime
@@ -2257,6 +2350,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     window.addEventListener('offline', () => { renderStatus(); renderSyncBtn(); renderSyncPanel(); });
     renderSyncBtn();
     syncSoon(0);
+    posTick(true);
+    setInterval(() => { posTick(false); if (!navigator.onLine) renderJegere(); }, 15e3);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') posTick(true); });
     // hent andres observasjoner jevnlig mens appen er åpen
     setInterval(() => { if (document.visibilityState === 'visible') syncSoon(0); }, 3 * 60e3);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - sync.last > 30e3) syncSoon(0); });

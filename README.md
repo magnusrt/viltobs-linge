@@ -15,6 +15,7 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 - Snøforhold fylles ut fra NVE for høyden der dyret sto (se under).
 - «Lagre» venter høyst 10 sekunder på vær og snø som fortsatt hentes, så de kommer med.
 - Felles lagring: alle som har den felles koden ser de samme observasjonene og stedsnavnene, med navnet på den som la dem inn.
+- Jegere: med felles lagring deles posisjonen din med de andre hvert minutt mens appen er åpen på skjermen. De andre vises med navn og tid siden siste oppdatering, grå når posisjonen er eldre enn 5 minutter, og med prikket spor for siste time. Posisjoner vises til midnatt og kan skjules under kartlag («Jegere»). Er simulert posisjon på, deles den simulerte posisjonen, merket «sim».
 - Egne stedsnavn: trykk «+ Navn» og lagre et navn ved krysset. Navnene kan endres, flyttes med krysset og slettes.
 - Min posisjon (GPS). Testmodus under Filter → Testing simulerer at du står på Linge (N 6 931 658 Ø 98 135). Den er av for nye brukere.
 - Filter per art, person og periode. Retningen dyret gikk vises som pil på markøren.
@@ -40,6 +41,8 @@ Observasjoner og stedsnavn lagres i Google-regnearket «Linge viltobs – data»
 - Uten felles lagring ligger observasjonene bare i nettleseren på enheten.
 
 Brukere kobler til med knappen øverst til høyre i appen, med navnet sitt og den felles koden.
+
+Jegernes posisjoner lagres ikke i regnearket, men som skriptegenskaper (`POS_…`) som slettes ved midnatt, eller når en enhet kobler fra.
 
 ## Oppsett av skriptet
 

@@ -5,16 +5,18 @@
  *    Appen må oppgi den felles koden (skriptegenskapen KODE) for å lese og skrive.
  *  - Snødata: henter snødybde fra NVE (seNorge) og terrenghøyde, som nettleseren
  *    ikke får hente selv.
+ *  - Jegere: hver enhet sender posisjonen sin hvert minutt mens appen er åpen, og får
+ *    tilbake dagens posisjoner for de andre, med spor for siste time.
  *
  * Oppsett (se README i repoet):
  *   1. Lim inn denne filen i prosjektet på script.google.com og lagre.
  *   2. Prosjektinnstillinger → Skriptegenskaper: legg til KODE med den felles koden.
  *   3. Kjør funksjonen «oppsett» og godkjenn tilgang. Den lager regnearket.
- *   4. Distribuer som nettapp: Kjør som «Meg», tilgang «Alle».
- *      Har du distribuert før: Administrer distribusjoner → rediger → Ny versjon.
+ *   4. Implementer som nettapp: Kjør som «Meg», tilgang «Alle».
+ *      Har du implementert før: Administrer implementeringer → blyanten → Ny versjon.
  */
 
-var VERSJON = 2;
+var VERSJON = 3;
 var NVE = 'https://gts.nve.no/api/GridTimeSeries/';
 var REGNEARK_NAVN = 'Linge viltobs – data';
 
@@ -43,6 +45,7 @@ function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (d.fn === 'synk') out = synk(d);
+    else if (d.fn === 'pos') out = posisjon(d);
     else out = { ok: false, feil: 'Ukjent forespørsel' };
   } catch (err) {
     out = { ok: false, feil: String((err && err.message) || err) };
@@ -61,13 +64,19 @@ function svar(o) {
  * Hver post har «endret» (millisekunder). Er posten i regnearket nyere, beholdes den.
  * Slettede poster blir liggende i regnearket med tidspunkt i kolonnen «Slettet».
  */
-function synk(d) {
+function sjekkKode(d) {
   var kode = PropertiesService.getScriptProperties().getProperty('KODE');
   if (!kode) return { ok: false, grunn: 'ingen-kode', feil: 'Den felles koden er ikke satt opp i skriptet ennå.' };
   if (String(d.kode || '') !== kode) {
     Utilities.sleep(800);
     return { ok: false, grunn: 'feil-kode', feil: 'Feil kode.' };
   }
+  return null;
+}
+
+function synk(d) {
+  var avvist = sjekkKode(d);
+  if (avvist) return avvist;
   var obs = Array.isArray(d.obs) ? d.obs.slice(0, 2000) : [];
   var steder = Array.isArray(d.steder) ? d.steder.slice(0, 2000) : [];
 
@@ -162,6 +171,52 @@ function fraRadSted(r) {
   var s = { id: String(r[0]), navn: String(r[1]).trim(), lat: lat, lon: lon, registrert: String(r[4]), endret: tidMs(r[5]) };
   return flettEkstra(s, r[7]);
 }
+
+/* ================= Jegernes posisjon ================= */
+
+/**
+ * Lagrer posisjonen til én enhet (skriptegenskap POS_<enhet>) med spor for siste time,
+ * og sender tilbake dagens posisjoner for alle enheter. Posisjoner fra tidligere dager slettes.
+ */
+function posisjon(d) {
+  var avvist = sjekkKode(d);
+  if (avvist) return avvist;
+  var props = PropertiesService.getScriptProperties();
+  var naa = Date.now(), timeSiden = Math.round(naa / 1000) - 3600;
+  var enhet = String(d.enhet || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  if (enhet) {
+    var key = 'POS_' + enhet;
+    var lat = Number(d.lat), lon = Number(d.lon);
+    if (d.slett) {
+      props.deleteProperty(key);
+    } else if (d.lat !== null && d.lat !== undefined && isFinite(lat) && isFinite(lon) && lat > 57 && lat < 72 && lon > 3 && lon < 33) {
+      var gammel = null;
+      try { gammel = JSON.parse(props.getProperty(key) || 'null'); } catch (e) { gammel = null; }
+      var spor = gammel && Array.isArray(gammel.spor) ? gammel.spor : [];
+      spor.push([rund(lat), rund(lon), Math.round(naa / 1000)]);
+      spor = spor.filter(function (p) { return p[2] > timeSiden; }).slice(-120);
+      props.setProperty(key, JSON.stringify({
+        navn: tekst(d.navn, 40), lat: rund(lat), lon: rund(lon),
+        acc: isFinite(Number(d.acc)) ? Math.round(Number(d.acc)) : null, t: naa, sim: !!d.sim, spor: spor
+      }));
+    }
+  }
+  var idag = Utilities.formatDate(new Date(naa), 'Europe/Oslo', 'yyyy-MM-dd');
+  var alle = props.getProperties(), jegere = [];
+  Object.keys(alle).forEach(function (k) {
+    if (k.indexOf('POS_') !== 0) return;
+    var p = null;
+    try { p = JSON.parse(alle[k]); } catch (e) { p = null; }
+    if (!p || Utilities.formatDate(new Date(p.t), 'Europe/Oslo', 'yyyy-MM-dd') !== idag) { props.deleteProperty(k); return; }
+    jegere.push({
+      enhet: k.slice(4), navn: p.navn, lat: p.lat, lon: p.lon, acc: p.acc, t: p.t, sim: !!p.sim,
+      spor: (p.spor || []).filter(function (q) { return q[2] > timeSiden; })
+    });
+  });
+  return { ok: true, versjon: VERSJON, naa: naa, jegere: jegere };
+}
+
+function rund(v) { return Math.round(v * 1e5) / 1e5; }
 
 /* ================= Regnearket ================= */
 
@@ -327,7 +382,7 @@ function test() {
     Logger.log('Snødybde fra NVE: ' + JSON.stringify(midt.sd.Data) + ' ' + midt.sd.Unit +
       '   (rutens høyde ' + midt.sd.Altitude + ' m)');
     Logger.log('Nysnø siste døgn: ' + (midt.ny ? JSON.stringify(midt.ny.Data) + ' ' + midt.ny.Unit : 'ukjent'));
-    Logger.log('Alt i orden. Distribuer skriptet som nettapp.');
+    Logger.log('Alt i orden. Implementer skriptet som nettapp (eller lag en ny versjon av implementeringen).');
   } else {
     Logger.log('NVE svarte ikke: ' + midt.feil);
   }
