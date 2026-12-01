@@ -2019,8 +2019,19 @@ input[type=number]{font-variant-numeric:tabular-nums}
   $('#f-close').addEventListener('click', closeForm);
 
   let wxTimer = null;
-  function scheduleWeather() { clearTimeout(wxTimer); wxTimer = setTimeout(fetchWeather, 700); }
-  async function fetchWeather() {
+  function scheduleWeather() { clearTimeout(wxTimer); wxTimer = setTimeout(() => { wxTimer = null; fetchWeather(); }, 700); }
+  // Husk hentingene som pågår, så «Lagre» kan vente på dem
+  function fetchWeather() {
+    const p = fetchWeatherInner();
+    state.wxP = p; p.finally(() => { if (state.wxP === p) state.wxP = null; });
+    return p;
+  }
+  function fetchSnow() {
+    const p = fetchSnowInner();
+    state.snoP = p; p.finally(() => { if (state.snoP === p) state.snoP = null; });
+    return p;
+  }
+  async function fetchWeatherInner() {
     const d = state.draft, tid = $('#f-tid').value;
     if (!d || !tid) return;
     fetchSnow();
@@ -2138,7 +2149,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     snowCache.set(key, out);
     return out;
   }
-  async function fetchSnow() {
+  async function fetchSnowInner() {
     const d = state.draft, tid = $('#f-tid').value;
     if (!d || !tid) return;
     const seq = state.snoSeq = (state.snoSeq || 0) + 1;
@@ -2173,6 +2184,16 @@ input[type=number]{font-variant-numeric:tabular-nums}
     ui.save({ sisteArt: art });
     if (!tid) return fail('Velg dato og klokkeslett.', $('#f-tid'));
     errEl.hidden = true;
+    // Vent litt på vær og snø som fortsatt hentes (høyst 10 sekunder), så de kommer med
+    if (wxTimer) { clearTimeout(wxTimer); wxTimer = null; fetchWeather(); }
+    const venter = [state.wxP, state.snoP].filter(Boolean);
+    if (venter.length) {
+      const btn = $('#f-save');
+      btn.disabled = true; btn.textContent = 'Venter på vær og snø …';
+      await Promise.race([Promise.allSettled(venter), new Promise(r => setTimeout(r, 10000))]);
+      btn.disabled = false; btn.textContent = 'Lagre observasjon';
+      if (state.draft !== d) return;   // skjemaet ble lukket mens appen ventet
+    }
     const o = {
       id: d.id || uid(), eksempel: d.eksempel, registrert: d.registrert || new Date().toISOString(),
       tid, art, antall, kat, gikk: selection.gikk, vaer: selection.vaer, vind: selection.vind, sno: selection.sno,
