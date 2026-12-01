@@ -117,7 +117,7 @@ form{display:grid;gap:14px}
 fieldset.f > legend{float:left;width:100%;margin-bottom:6px}
 fieldset.f > legend + *{clear:both}
 .auto{font-family:var(--body);text-transform:none;letter-spacing:0;font-size:11px;font-weight:600;color:var(--ok);border:1px solid currentColor;border-radius:999px;padding:0 6px;line-height:16px}
-input{width:100%;min-width:0;border:1px solid var(--line-soft);background:var(--field);border-radius:var(--radius-s);padding:10px;font-size:16px;min-height:var(--tap)}
+input:not([type=radio]):not([type=checkbox]){width:100%;min-width:0;border:1px solid var(--line-soft);background:var(--field);border-radius:var(--radius-s);padding:10px;font-size:16px;min-height:var(--tap)}
 input[type=number]{font-variant-numeric:tabular-nums}
 .artfield{position:relative}
 .artfield input{padding-left:36px}
@@ -281,6 +281,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .leaflet-control-layers{border-radius:var(--radius-s)!important;box-shadow:var(--shadow)!important;border:0!important;font-family:var(--body);font-size:14px}
 .leaflet-control-layers-toggle{width:44px!important;height:44px!important}
 .leaflet-control-layers-expanded{padding:8px 12px}
+.leaflet-control-layers label{margin:0;cursor:pointer}
+.layers-open .status{visibility:hidden}
+.leaflet-control-layers label > span{display:flex;align-items:center;gap:8px;min-height:34px;white-space:nowrap}
+.leaflet-control-layers-selector{flex:none;width:18px;height:18px;margin:0!important;top:0!important;accent-color:var(--ink)}
 .leaflet-bar{border:0!important;box-shadow:var(--shadow)!important;border-radius:var(--radius-s)!important;overflow:hidden}
 .leaflet-bar a{border-bottom-color:var(--line-soft)!important;width:40px!important;height:40px!important;line-height:40px!important}
 .leaflet-top{top:calc(var(--top) + env(safe-area-inset-top,0px))}
@@ -849,7 +853,13 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const jegerLayer = L.layerGroup();
   overlays[JEGERE] = jegerLayer;
   if (prefs.jegerVis !== false) jegerLayer.addTo(map);
-  L.control.layers(base, overlays, { position: 'topright', collapsed: true }).addTo(map);
+  const layerCtl = L.control.layers(base, overlays, { position: 'topright', collapsed: true });
+  // Statuslappene ligger over kartet; skjul dem mens kartmenyen er åpen, så de ikke dekker valgene.
+  // Byttes før addTo, fordi Leaflet binder lukkingen når kontrollen legges til.
+  const lcExpand = layerCtl.expand, lcCollapse = layerCtl.collapse;
+  layerCtl.expand = function () { document.body.classList.add('layers-open'); return lcExpand.apply(this, arguments); };
+  layerCtl.collapse = function () { document.body.classList.remove('layers-open'); return lcCollapse.apply(this, arguments); };
+  layerCtl.addTo(map);
   const NameCtl = L.Control.extend({
     options: { position: 'topright' },
     onAdd() {
