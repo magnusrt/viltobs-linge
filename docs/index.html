@@ -1279,7 +1279,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
   $('#sim-toggle').addEventListener('click', () => setSim(!sim.on));
   $('#sim-reset').addEventListener('click', () => { sim.pos = SIM_START.slice(); ui.save({ simPos: sim.pos, simVer: SIM_VER }); applySim(true); toast('Flyttet tilbake til startpunktet'); });
   const gps = { watch: null, pos: null, acc: null, marker: null, circle: null, centerNext: false, waiting: [] };
-  const sim = { on: prefs.sim !== false, pos: (prefs.simVer === SIM_VER && Array.isArray(prefs.simPos)) ? prefs.simPos : SIM_START.slice() };
+  // Simulert posisjon er av for nye brukere. Enheter som har brukt appen før og aldri har slått den av, beholder den.
+  if (prefs.sim === undefined) { const brukt = Object.keys(prefs).length > 0; prefs.sim = brukt; ui.save({ sim: brukt }); }
+  const sim = { on: prefs.sim === true, pos: (prefs.simVer === SIM_VER && Array.isArray(prefs.simPos)) ? prefs.simPos : SIM_START.slice() };
 
   function clearMe() {
     if (gps.marker) { map.removeLayer(gps.marker); gps.marker = null; }
