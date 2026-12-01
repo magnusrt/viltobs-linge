@@ -33,12 +33,24 @@ Observasjoner lagres bare i nettleseren på enheten. Værdata hentes direkte fra
 
 Snøforhold fylles ut fra NVEs snøkart (GridTimeSeries-API, temalag `sd` og `sdfsw`). Høyden for punktet hentes fra Kartverkets høyde-API (reserve: Open-Meteo). Ligger rutens snitthøyde mer enn 100 m fra punktets høyde, brukes ruten rundt som ligger nærmest i høyde. Regler: under 1 cm = Ingen, minst 2 cm nysnø siste døgn = Nysnø, under 10 cm = Flekkvis, ellers Dekket.
 
+NVE tillater ikke oppslag direkte fra nettsider, så snødataene hentes via et lite Apps Script (`nve-proxy/Code.gs`):
+
+1. Gå til [script.google.com](https://script.google.com) og velg **Nytt prosjekt**. Gi det navnet «Linge viltobs NVE».
+2. Slett innholdet i `Code.gs` og lim inn innholdet fra `nve-proxy/Code.gs`. Lagre.
+3. Velg funksjonen `test` øverst og trykk **Kjør**. Godkjenn tilgangen (Gå gjennom tillatelser → velg konto → Avansert → Gå til … → Tillat). Loggen skal vise snødybde fra NVE.
+4. **Distribuer → Ny distribusjon → Nettapp**. Kjør som: **Meg**. Hvem har tilgang: **Alle**. Trykk **Distribuer** og kopier nettapp-adressen (slutter på `/exec`).
+5. Sett adressen inn i `SNO_PROXY` øverst i skriptet i `docs/index.html`.
+
+Endrer du skriptet senere: **Distribuer → Administrer distribusjoner → rediger → Ny versjon**, så beholder du samme adresse.
+
 ## Filer
 
 | Fil | Innhold |
 | --- | --- |
 | `Code.gs` | Server: lagring i regnearket og henting av værdata |
 | `Index.html` | Kartet, skjemaet og listen (Leaflet) |
+| `nve-proxy/Code.gs` | Lite Apps Script som henter snødata og terrenghøyde for prototypen |
+| `docs/` | Prototypen på GitHub Pages |
 
 ## Oppsett
 

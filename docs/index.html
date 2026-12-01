@@ -476,6 +476,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const START = { lat: 62.2960, lon: 7.2000, zoom: 14 };   // Linge, Valldal
   const SIM_START = [62.299126, 7.237897];                  // valgt startpunkt: N 6 931 658  Ø 98 135 (UTM 33)
   const SIM_VER = 2;                                        // øk når startpunktet endres, så gamle lagrede punkt erstattes
+  // Nettapp-adressen til Apps Script-skriptet i nve-proxy/Code.gs (slutter på /exec).
+  // Tom: appen prøver NVE direkte, noe nettlesere vanligvis stopper.
+  const SNO_PROXY = '';
   const SPECIES = [['Hjort', 'Hj'], ['Rådyr', 'Rå']];
   const MARK = ['#257de0', '#f47230'];
   const HJORT_KAT = [['bukk', 'Bukk'], ['kolle', 'Kolle'], ['kalv', 'Kalv'], ['ungdyr', 'Ungdyr']];
@@ -1794,11 +1797,35 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if (u === 'm') return v * 100;
     return v;   // NVE oppgir snødybde i cm
   }
+  const num = v => (v === null || v === undefined || v === '' || !isFinite(Number(v)) ? null : Number(v));
+  function parseGts(j) {
+    if (!j) return { cm: null, alt: null };
+    const v = Array.isArray(j.Data) ? num(j.Data[0]) : null;
+    const ok = v != null && v !== num(j.NoDataValue);
+    return { cm: ok ? toCm(v, j.Unit) : null, alt: num(j.Altitude) };
+  }
   async function gts(x, y, day, theme) {
-    const j = await fetchJson(`https://gts.nve.no/api/GridTimeSeries/${Math.round(x)}/${Math.round(y)}/${day}/${day}/${theme}.json`);
-    const v = j && Array.isArray(j.Data) ? j.Data[0] : null;
-    const ok = v != null && v !== j.NoDataValue && isFinite(Number(v));
-    return { cm: ok ? toCm(Number(v), j.Unit) : null, alt: isFinite(Number(j.Altitude)) ? Number(j.Altitude) : null };
+    return parseGts(await fetchJson(`https://gts.nve.no/api/GridTimeSeries/${Math.round(x)}/${Math.round(y)}/${day}/${day}/${theme}.json`));
+  }
+  // Rutene rundt punktet. Via Apps Script-skriptet når det er satt opp (NVE tillater ikke
+  // oppslag direkte fra nettsider), ellers direkte fra NVE.
+  async function snowCells(u, lat, lon, day) {
+    if (SNO_PROXY) {
+      const q = new URLSearchParams({ fn: 'sno', x: Math.round(u.e), y: Math.round(u.n), lat: lat.toFixed(5), lon: lon.toFixed(5), dag: day });
+      const j = await fetchJson(`${SNO_PROXY}?${q}`, 30000);
+      if (!j || !j.ok || !Array.isArray(j.celler)) throw new Error((j && j.feil) || 'Ugyldig svar');
+      const cells = j.celler.map(c => Object.assign({ x: c.x, y: c.y, center: !c.dx && !c.dy, failed: !c.sd },
+        parseGts(c.sd), { ny: c.ny ? parseGts(c.ny).cm : null }));
+      const elev = num(j.hoyde) != null ? num(j.hoyde) : await pointElevation(lat, lon);
+      return { cells, elev };
+    }
+    const elevP = pointElevation(lat, lon);
+    const cells = [];
+    [-1000, 0, 1000].forEach(dy => [-1000, 0, 1000].forEach(dx => cells.push({ x: u.e + dx, y: u.n + dy, center: !dx && !dy })));
+    const res = await Promise.allSettled(cells.map(c => gts(c.x, c.y, day, 'sd')));
+    res.forEach((r, i) => Object.assign(cells[i], r.status === 'fulfilled' ? r.value : { cm: null, alt: null, failed: true }));
+    if (cells.every(c => c.failed)) return { cells, elev: null };
+    return { cells, elev: await elevP };
   }
   function snoFra(sdCm, nyCm) {
     if (sdCm == null) return null;
@@ -1814,17 +1841,12 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const key = [lat.toFixed(4), lon.toFixed(4), day].join('|');
     if (snowCache.has(key)) return snowCache.get(key);
     const u = toUTM33(lat, lon);
-    const elevP = pointElevation(lat, lon);
-    const cells = [];
-    [-1000, 0, 1000].forEach(dy => [-1000, 0, 1000].forEach(dx => cells.push({ x: u.e + dx, y: u.n + dy, center: !dx && !dy })));
-    const res = await Promise.allSettled(cells.map(c => gts(c.x, c.y, day, 'sd')));
-    const ok = [];
-    res.forEach((r, i) => { if (r.status === 'fulfilled' && r.value.cm != null) ok.push(Object.assign({}, cells[i], r.value)); });
+    const { cells, elev } = await snowCells(u, lat, lon, day);
+    const ok = cells.filter(c => c.cm != null);
     if (!ok.length) {
-      const allFailed = res.every(r => r.status === 'rejected');
+      const allFailed = cells.every(c => c.failed);
       return { ok: false, message: allFailed ? 'Kunne ikke hente snødata fra NVE. Velg snøforhold selv.' : 'NVE har ikke snødata for denne datoen. Velg snøforhold selv.' };
     }
-    const elev = await elevP;
     const center = ok.find(c => c.center) || ok[0];
     let best = center, iHoyden = false;
     if (elev != null && ok.some(c => c.alt != null)) {
@@ -1833,8 +1855,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
         best = ok.filter(c => c.alt != null).reduce((a, c) => (Math.abs(c.alt - elev) < Math.abs(a.alt - elev) ? c : a));
       }
     }
-    let ny = null;
-    try { ny = (await gts(best.x, best.y, day, 'sdfsw')).cm; } catch (e) { /* uten nysnøtall */ }
+    let ny = best.ny !== undefined ? best.ny : null;
+    if (best.ny === undefined) { try { ny = (await gts(best.x, best.y, day, 'sdfsw')).cm; } catch (e) { /* uten nysnøtall */ } }
     const sno = snoFra(best.cm, ny);
     const d = new Date(day + 'T12:00:00Z');
     const dagTxt = `${d.getUTCDate()}. ${MND[d.getUTCMonth()]}`;
