@@ -46,10 +46,10 @@ Oppsett:
 2. Slett innholdet i `Code.gs`, lim inn `skript/Code.gs` og lagre.
 3. **Prosjektinnstillinger** (tannhjulet til venstre) → **Skriptegenskaper** → **Legg til skriptegenskap**. Egenskap: `KODE`, verdi: den felles koden. Lagre.
 4. Velg funksjonen `oppsett` og trykk **Kjør**. Godkjenn tilgangen (Gå gjennom tillatelser → velg konto → Avansert → Gå til … → Tillat). Loggen viser lenken til regnearket og om NVE svarer.
-5. **Distribuer → Ny distribusjon → Nettapp**. Kjør som: **Meg**. Hvem har tilgang: **Alle**. Kopier nettapp-adressen (slutter på `/exec`).
+5. **Implementer → Ny implementering → Nettapp**. Kjør som: **Meg**. Hvem har tilgang: **Alle** (ikke «Alle med Google-konto», da stopper Google appen med innlogging). Kopier nettapp-adressen (slutter på `/exec`).
 6. Sett adressen inn i `SKRIPT_URL` øverst i skriptet i `docs/index.html`.
 
-Endrer du skriptet senere: **Distribuer → Administrer distribusjoner → rediger → Versjon: Ny versjon**, så beholder du samme adresse. Endrer dere koden, endrer du skriptegenskapen `KODE`, og alle skriver inn den nye koden under «Felles lagring» i appen.
+Endrer du skriptet senere: **Implementer → Administrer implementeringer → blyanten → Versjon: Ny versjon**, så beholder du samme adresse. Endrer dere koden, endrer du skriptegenskapen `KODE`, og alle skriver inn den nye koden under «Felles lagring» i appen.
 
 ## Filer
 
