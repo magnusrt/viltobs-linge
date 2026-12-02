@@ -251,8 +251,15 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .syncb[data-s="feil"]{color:var(--danger);border-color:var(--danger)}
 .syncb[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
 .syncb[aria-pressed="true"] .ic{color:inherit}
-.syncform{display:grid;gap:12px;margin-bottom:14px}
-.syncform .hint{margin-top:4px}
+.syncform{display:grid;gap:12px;margin:4px 0 14px}
+.syncstat{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 4px}
+.syncstat p{margin:0;font-size:15px;min-width:0}
+.syncstat span{color:var(--ink-2)}
+.visits{list-style:none;margin:0 0 14px;padding:0}
+.visits li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-bottom:1px solid var(--line-soft);font-size:15px}
+.visits li:last-child{border-bottom:0}
+.visits .vt{color:var(--ink-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.visits .deg{color:var(--ink-2);margin-left:6px;font-size:13px}
 .syncon{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 .danger-chip{color:var(--danger)}
 .danger-chip.armed{background:var(--danger);color:#fff;border-color:var(--danger)}
@@ -475,18 +482,25 @@ input[type=number]{font-variant-numeric:tabular-nums}
     <h2 id="sync-title">Felles lagring</h2>
     <div class="links"><button class="link" type="button" data-close>Lukk</button></div>
   </div>
+  <div class="syncstat" id="sync-stat" hidden>
+    <p><b id="sync-who"></b> <span id="sync-when"></span></p>
+    <button class="chip" type="button" id="sync-now">Oppdater</button>
+  </div>
   <p class="sub" id="sync-state" aria-live="polite"></p>
+  <div id="sync-visits-wrap" hidden>
+    <h3>Sist innom</h3>
+    <ul class="visits" id="sync-visits"></ul>
+  </div>
   <form id="sync-form" novalidate class="syncform">
-    <div class="f"><label for="sync-navn">Ditt navn</label><input id="sync-navn" maxlength="40" autocomplete="name" enterkeyhint="next"><p class="hint">Vises på observasjonene du legger inn.</p></div>
-    <div class="f"><label for="sync-kode">Felles kode</label><input id="sync-kode" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"><p class="hint">Den samme koden for alle som skal dele observasjonene.</p></div>
+    <div class="f"><label for="sync-navn">Ditt navn</label><input id="sync-navn" maxlength="40" autocomplete="name" enterkeyhint="next"></div>
+    <div class="f"><label for="sync-kode">Felles kode</label><input id="sync-kode" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div>
     <p class="err" id="sync-err" hidden></p>
     <button class="save" type="submit" id="sync-save">Koble til</button>
   </form>
   <div class="syncon" id="sync-on" hidden>
-    <button class="chip" type="button" id="sync-now">Oppdater nå</button>
-    <button class="chip danger-chip" type="button" id="sync-off">Koble fra denne enheten</button>
+    <button class="chip" type="button" id="sync-edit" aria-expanded="false">Endre navn eller kode</button>
+    <button class="chip danger-chip" type="button" id="sync-off">Koble fra</button>
   </div>
-  <p class="hint" id="sync-about">Observasjonene og stedsnavnene lagres i et Google-regneark. De lagres på telefonen først og sendes når det er nett, så appen virker også uten dekning.</p>
 </section>
 
 <!-- Statistikk -->
@@ -1621,6 +1635,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     db.obs = Array.from(obs.values());
     db.steder = Array.from(st.values());
     db.synket = new Date().toISOString(); db.feil = ''; db.feilGrunn = '';
+    if (Array.isArray(r.besok)) db.besok = r.besok;
     sync.last = Date.now();
     dbSave();
   }
@@ -1649,7 +1664,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     sync.busy = true; renderSyncBtn(); renderSyncPanel();
     const sendt = { obs: Object.values(db.vent.obs), steder: Object.values(db.vent.steder) };
     let r;
-    try { r = await postSkript({ fn: 'synk', kode: db.kode, obs: sendt.obs, steder: sendt.steder }); }
+    try { r = await postSkript({ fn: 'synk', kode: db.kode, enhet: db.enhet, navn: db.navn, obs: sendt.obs, steder: sendt.steder }); }
     catch (e) { r = { ok: false, feil: 'Fikk ikke kontakt med den felles lagringen.', nett: true }; }
     sync.busy = false;
     if (!r || !r.ok || !Array.isArray(r.obs)) {
@@ -1684,6 +1699,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
       if (r && r.ok && Array.isArray(r.jegere)) {
         if (fersk) jeg.sendtPos = true;
         jeg.data = r.jegere; jeg.skew = isFinite(r.naa) ? Date.now() - r.naa : 0;
+        if (Array.isArray(r.besok)) { db.besok = r.besok; dbSave(); renderSyncPanel(); }
         renderJegere();
       }
     } catch (e) { /* prøver igjen om et minutt */ }
@@ -1757,35 +1773,79 @@ input[type=number]{font-variant-numeric:tabular-nums}
     b.title = title;
   }
   const klokke = iso => { try { return new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(iso)); } catch (e) { return ''; } };
+  // «i dag 08:14», «i går 17:30», «mandag 17:30», «28. nov.»
+  function sistInnom(t) {
+    const ms = Date.now() - jeg.skew - t;
+    if (ms < 10 * 60e3) return 'nå';
+    const dag = d => osloStr(d).slice(0, 10);
+    const idag = dag(Date.now()), igaar = dag(Date.now() - 864e5), kl = klokkeslett(t);
+    if (dag(t) === idag) return `i dag ${kl}`;
+    if (dag(t) === igaar) return `i går ${kl}`;
+    try {
+      if (ms < 6 * 864e5) return new Intl.DateTimeFormat('nb-NO', { timeZone: 'Europe/Oslo', weekday: 'long' }).format(new Date(t)) + ' ' + kl;
+      const sammeAar = dag(t).slice(0, 4) === idag.slice(0, 4);
+      return new Intl.DateTimeFormat('nb-NO', Object.assign({ timeZone: 'Europe/Oslo', day: 'numeric', month: 'short' }, sammeAar ? {} : { year: 'numeric' })).format(new Date(t));
+    } catch (e) { return ''; }
+  }
+  function renderVisits() {
+    // én linje per navn, med siste besøk fra noen av enhetene deres
+    const per = new Map();
+    (db.besok || []).forEach(b => {
+      if (!b.navn || !isFinite(b.t)) return;
+      const k = b.navn.toLocaleLowerCase('nb');
+      const p = per.get(k);
+      if (!p || b.t > p.t) per.set(k, { navn: b.navn, t: b.t, meg: b.enhet === db.enhet || (p && p.meg) });
+      else if (b.enhet === db.enhet) p.meg = true;
+    });
+    const liste = Array.from(per.values()).sort((a, b) => b.t - a.t);
+    $('#sync-visits-wrap').hidden = !liste.length;
+    $('#sync-visits').replaceChildren(...liste.map(v => el('li', null,
+      el('span', null, v.navn, v.meg ? el('span', { class: 'deg', text: '(deg)' }) : null),
+      el('span', { class: 'vt', text: sistInnom(v.t) }))));
+  }
+  const sync_ui = { edit: false };
   function renderSyncPanel() {
     if ($('#p-sync').hidden) return;
     const on = dbOn(), n = nVent();
-    let txt;
+    $('#sync-stat').hidden = !on;
+    const lines = [];
     if (!on) {
-      txt = 'Observasjonene ligger nå bare i denne nettleseren. Skriv navnet ditt og den felles koden for å dele observasjoner, stedsnavn og posisjonen din med de andre. Det som bare ligger på denne enheten nå, blir ikke med.';
+      lines.push('Del observasjoner, stedsnavn og posisjon med de andre.');
     } else {
-      const parts = [`Koblet til som ${db.navn}. ${db.obs.length} observasjoner og ${db.steder.length} stedsnavn er delt.`];
-      if (sync.busy) parts.push('Oppdaterer …');
-      else if (db.feil) parts.push(db.feil + (db.feilGrunn === 'feil-kode' ? ' Skriv inn den nye koden.' : ''));
-      else if (db.synket) parts.push(`Sist oppdatert ${klokke(db.synket)}.`);
-      if (n) parts.push(`${n} ${n === 1 ? 'endring venter' : 'endringer venter'} på å bli sendt${navigator.onLine ? '' : ' når det er nett'}.`);
-      parts.push(sim.on ? 'Mens appen er åpen, deler du den simulerte posisjonen med de andre jegerne.'
-        : gps.pos ? 'Mens appen er åpen, deles posisjonen din med de andre jegerne hvert minutt.'
-        : 'Posisjonen din deles med de andre jegerne når appen får tilgang til den.');
-      txt = parts.join(' ');
+      $('#sync-who').textContent = db.navn;
+      $('#sync-when').textContent = sync.busy ? '· oppdaterer …' : db.synket ? `· oppdatert ${klokkeslett(db.synket)}` : '';
+      if (db.feil && !sync.busy) lines.push(db.feil + (db.feilGrunn === 'feil-kode' ? ' Skriv inn den nye koden.' : ''));
+      if (n) lines.push(`${n} ${n === 1 ? 'endring venter' : 'endringer venter'} på nett.`);
+      lines.push(sim.on ? 'Du deler simulert posisjon mens appen er åpen.' : 'Posisjonen din deles mens appen er åpen.');
     }
-    $('#sync-state').textContent = txt;
+    $('#sync-state').textContent = lines.join(' ');
+    const visForm = !on || sync_ui.edit || db.feilGrunn === 'feil-kode';
+    $('#sync-form').hidden = !visForm;
     $('#sync-save').textContent = on ? 'Lagre' : 'Koble til';
     $('#sync-on').hidden = !on;
+    $('#sync-edit').textContent = sync_ui.edit ? 'Avbryt' : 'Endre navn eller kode';
+    $('#sync-edit').setAttribute('aria-expanded', String(sync_ui.edit));
+    $('#sync-edit').hidden = db.feilGrunn === 'feil-kode';
     $('#sync-now').disabled = sync.busy;
+    if (on) renderVisits(); else $('#sync-visits-wrap').hidden = true;
   }
   function openSync() {
+    sync_ui.edit = false;
     $('#sync-navn').value = db.navn || '';
     $('#sync-kode').value = db.kode || '';
     $('#sync-err').hidden = true;
     disarmOff();
     renderSyncPanel();
+    if (dbOn()) syncSoon(0);   // hent fersk «sist innom»
   }
+  $('#sync-edit').addEventListener('click', () => {
+    sync_ui.edit = !sync_ui.edit;
+    $('#sync-navn').value = db.navn || '';
+    $('#sync-kode').value = db.kode || '';
+    $('#sync-err').hidden = true;
+    renderSyncPanel();
+    if (sync_ui.edit) $('#sync-navn').focus();
+  });
   const syncErr = t => { $('#sync-err').textContent = t; $('#sync-err').hidden = false; };
   $('#t-sync').addEventListener('click', () => openPanel('p-sync'));
   $('#sync-form').addEventListener('submit', async e => {
@@ -1796,14 +1856,14 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if (!kode) { syncErr('Skriv inn den felles koden.'); $('#sync-kode').focus(); return; }
     $('#sync-err').hidden = true;
     if (dbOn() && kode === db.kode && !db.feilGrunn) {
-      db.navn = navn; dbSave(); renderSyncPanel(); toast('Navnet er lagret'); return;
+      db.navn = navn; dbSave(); sync_ui.edit = false; renderSyncPanel(); syncSoon(0); toast('Navnet er lagret'); return;
     }
     if (!navigator.onLine) { syncErr('Du er uten nett. Koble til når du har dekning.'); return; }
     const btn = $('#sync-save');
     btn.disabled = true; btn.textContent = 'Kobler til …';
     let r = null;
     const sendt = { obs: Object.values(db.vent.obs), steder: Object.values(db.vent.steder) };
-    try { r = await postSkript({ fn: 'synk', kode, obs: sendt.obs, steder: sendt.steder }); } catch (err) { r = null; }
+    try { r = await postSkript({ fn: 'synk', kode, enhet: db.enhet, navn, obs: sendt.obs, steder: sendt.steder }); } catch (err) { r = null; }
     btn.disabled = false;
     if (!r) { renderSyncPanel(); syncErr('Fikk ikke kontakt med den felles lagringen. Sjekk nettet og prøv igjen.'); return; }
     if (!r.ok || !Array.isArray(r.obs)) { renderSyncPanel(); syncErr(r.feil || 'Det gikk ikke å koble til.'); return; }
@@ -1813,6 +1873,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     sendt.steder.forEach(x => { const v = db.vent.steder[x.id]; if (v && v.endret === x.endret) delete db.vent.steder[x.id]; });
     takeServer(r);
     applyDb(true);
+    sync_ui.edit = false;
     renderSyncBtn(); renderSyncPanel(); renderStatus();
     toast(forste ? `Koblet til. ${r.obs.length} observasjoner hentet fra felles lagring.` : 'Koden er oppdatert');
     if (!sim.on) startGps(false);
@@ -1827,7 +1888,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   function disarmOff() {
     clearTimeout(offTimer);
     const b = $('#sync-off');
-    b.classList.remove('armed'); b.textContent = 'Koble fra denne enheten';
+    b.classList.remove('armed'); b.textContent = 'Koble fra';
   }
   $('#sync-off').addEventListener('click', () => {
     const b = $('#sync-off');
@@ -1841,7 +1902,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     disarmOff();
     if (navigator.onLine) postSkript({ fn: 'pos', kode: db.kode, enhet: db.enhet, slett: true }, 15000).catch(() => { /* forsvinner ved midnatt */ });
     jeg.data = []; jeg.sendtPos = false; jegerLayer.clearLayers();
-    db.kode = ''; db.obs = []; db.steder = []; db.vent = { obs: {}, steder: {} }; db.synket = null; db.feil = ''; db.feilGrunn = '';
+    db.kode = ''; db.obs = []; db.steder = []; db.vent = { obs: {}, steder: {} }; db.synket = null; db.feil = ''; db.feilGrunn = ''; db.besok = [];
     dbSave();
     state.obs = readAll() || [];
     state.steder = Steder.list();

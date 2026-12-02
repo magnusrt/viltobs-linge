@@ -42,6 +42,8 @@ Observasjoner og stedsnavn lagres i Google-regnearket «Linge viltobs – data»
 
 Brukere kobler til med knappen øverst til høyre i appen, med navnet sitt og den felles koden.
 
+Under «Felles lagring» viser «Sist innom» hvem som har vært koblet til og når (én linje per navn). Skriptet husker det per enhet (skriptegenskap `SETT_…`) og oppdaterer høyst hvert 5. minutt. Den som åpner appen uten å koble til, vises ikke.
+
 Jegernes posisjoner lagres ikke i regnearket, men som skriptegenskaper (`POS_…`) som slettes ved midnatt, eller når en enhet kobler fra.
 
 ## Oppsett av skriptet

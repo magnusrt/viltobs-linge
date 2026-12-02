@@ -7,6 +7,7 @@
  *    ikke får hente selv.
  *  - Jegere: hver enhet sender posisjonen sin hvert minutt mens appen er åpen, og får
  *    tilbake dagens posisjoner for de andre, med spor for siste time.
+ *  - Sist innom: når hver enhet sist var i kontakt, med navnet til brukeren.
  *
  * Oppsett (se README i repoet):
  *   1. Lim inn denne filen i prosjektet på script.google.com og lagre.
@@ -16,7 +17,7 @@
  *      Har du implementert før: Administrer implementeringer → blyanten → Ny versjon.
  */
 
-var VERSJON = 3;
+var VERSJON = 4;
 var NVE = 'https://gts.nve.no/api/GridTimeSeries/';
 var REGNEARK_NAVN = 'Linge viltobs – data';
 
@@ -77,6 +78,7 @@ function sjekkKode(d) {
 function synk(d) {
   var avvist = sjekkKode(d);
   if (avvist) return avvist;
+  registrerBesok(d);
   var obs = Array.isArray(d.obs) ? d.obs.slice(0, 2000) : [];
   var steder = Array.isArray(d.steder) ? d.steder.slice(0, 2000) : [];
 
@@ -86,7 +88,7 @@ function synk(d) {
     var ss = regneark();
     var o = flett(fane(ss, 'Observasjoner', KOL_OBS, TALL_OBS), KOL_OBS, obs, tilRadObs, fraRadObs);
     var s = flett(fane(ss, 'Stedsnavn', KOL_STED, TALL_STED), KOL_STED, steder, tilRadSted, fraRadSted);
-    return { ok: true, versjon: VERSJON, obs: o, steder: s, tid: new Date().toISOString() };
+    return { ok: true, versjon: VERSJON, obs: o, steder: s, besok: besokListe(PropertiesService.getScriptProperties().getProperties()), tid: new Date().toISOString() };
   } finally {
     lock.releaseLock();
   }
@@ -181,6 +183,7 @@ function fraRadSted(r) {
 function posisjon(d) {
   var avvist = sjekkKode(d);
   if (avvist) return avvist;
+  registrerBesok(d);
   var props = PropertiesService.getScriptProperties();
   var naa = Date.now(), timeSiden = Math.round(naa / 1000) - 3600;
   var enhet = String(d.enhet || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
@@ -213,7 +216,32 @@ function posisjon(d) {
       spor: (p.spor || []).filter(function (q) { return q[2] > timeSiden; })
     });
   });
-  return { ok: true, versjon: VERSJON, naa: naa, jegere: jegere };
+  return { ok: true, versjon: VERSJON, naa: naa, jegere: jegere, besok: besokListe(alle) };
+}
+
+/* ================= Sist innom ================= */
+
+/** Husker når enheten sist var i kontakt (skriptegenskap SETT_<enhet>). Skrives høyst hvert 5. minutt. */
+function registrerBesok(d) {
+  var enhet = String(d.enhet || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40);
+  if (!enhet || d.slett) return;
+  var cache = CacheService.getScriptCache();
+  var ck = 'sett_' + enhet + '_' + tekst(d.navn, 40);
+  if (cache.get(ck)) return;
+  PropertiesService.getScriptProperties().setProperty('SETT_' + enhet, JSON.stringify({ navn: tekst(d.navn, 40), t: Date.now() }));
+  cache.put(ck, '1', 300);
+}
+
+function besokListe(alle) {
+  var ut = [];
+  Object.keys(alle).forEach(function (k) {
+    if (k.indexOf('SETT_') !== 0) return;
+    try {
+      var b = JSON.parse(alle[k]);
+      if (b && b.navn) ut.push({ enhet: k.slice(5), navn: b.navn, t: b.t });
+    } catch (e) { /* hopp over */ }
+  });
+  return ut;
 }
 
 function rund(v) { return Math.round(v * 1e5) / 1e5; }
