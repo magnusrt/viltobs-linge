@@ -8,8 +8,12 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 ## Funksjoner
 
 - Kartlag: flyfoto (Esri), Kartverkets topografiske kart i farger og gråtone, og høydekurver med stedsnavn lagt over flyfotoet. Design «Kartblad» med trådkors i midten og koordinatlinje i UTM 33.
-- Nye observasjoner plasseres med krysset (flytt kartet og trykk «Legg til ved krysset»), eller med «Avstand fra meg»: skriv inn avstanden fra avstandsmåleren, så tegnes en sirkel rundt deg, og et trykk i kartet legger punktet på sirkelen i den retningen.
-- Hjort registreres med antall bukk, kolle, kalv og ungdyr. Rådyr registreres med totalt antall.
+- Nye observasjoner plasseres med krysset (flytt kartet og trykk «Legg til ved krysset»), eller med «Avstand fra meg»: skriv inn avstanden fra avstandsmåleren, så tegnes en sirkel rundt deg, og et trykk i kartet legger punktet på sirkelen i den retningen. Med «Kompass» følger retningen toppen av telefonen (hold den flatt og pek mot dyret).
+- Hjort registreres i kategoriene fra «Sett hjort»-skjemaet: spissbukk, eldre bukk, kolle, kalv og ukjent. Rådyr registreres med totalt antall.
+- Skutt dyr: «Dyr skutt» i skjemaet. Hjort i skjemaets kategorier for felte dyr (hannkalv, hunnkalv, bukk/kolle 1½ år, bukk/kolle 2½ år og eldre), rådyr som bukkekje, geitekje, bukk eller geit. Slaktevekt og skuddplass (min posisjon eller krysset); avstanden beregnes. Kartet viser en rød linje fra skuddplassen.
+- Bilder: inntil 6 per observasjon. De krympes på telefonen (1600 punkter), lagres i Google Disk via skriptet og hentes bare med den felles koden. Uten nett venter de på telefonen.
+- Luktkjegle fra din posisjon, beregnet fra vinden fra MET. Kartlaget «Luktkjegle».
+- Varmekart (kartlaget «Varmekart») over hvor det er sett dyr, vektet med antall: totalt, siste uke eller siste måned, og eventuelt bare observasjoner gjort med vind fra samme kant som nå (±45°) og samme snø som i dag på stedet (ingen, flekkvis eller snødekt, fra NVE). Markørene skjules mens varmekartet vises.
 - Felter: dato og klokkeslett, vær, vindretning (fra), retningen dyret gikk og snøforhold.
 - Vær og vind fylles ut automatisk fra MET Nordic via Open-Meteo (de siste 90 døgnene og inntil 2 døgn fram, ellers ERA5-reanalyse). Feltene kan overstyres.
 - Snøforhold fylles ut fra NVE for høyden der dyret sto (se under).
@@ -20,7 +24,7 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 - Min posisjon (GPS). Testmodus under Filter → Testing simulerer at du står på Linge (N 6 931 658 Ø 98 135). Den er av for nye brukere.
 - Filter per art, person og periode. Retningen dyret gikk vises som pil på markøren.
 - Alder: den hvite ringen rundt en observasjon tømmes med klokka fra ny til 90 dager gammel. Eldre observasjoner har ingen ring.
-- Statistikk: hjort etter kategori med kalv per kolle og kolle per bukk, observasjoner per måned og per time på døgnet.
+- Statistikk: hjort etter kategori med kalv per kolle og kolle per bukk, felte dyr med snittvekt, observasjoner per måned og per time på døgnet.
 - Hver observasjon viser koordinater i UTM 33 (EUREF89) og grader, med lenke til norgeibilder.no.
 - Appen kan installeres. En service worker (`docs/sw.js`) gjør at den åpner uten nett, og kartbilder du har sett lagres på enheten (inntil 4000 bilder).
 
@@ -46,6 +50,8 @@ Under «Felles lagring» viser «Sist innom» hvem som har vært koblet til og n
 
 Jegernes posisjoner lagres ikke i regnearket, men som skriptegenskaper (`POS_…`) som slettes ved midnatt, eller når en enhet kobler fra.
 
+Kolonnene i regnearket finnes etter navn. Mangler en kolonne, legger skriptet den til bakerst, og kolonner du legger til selv blir stående urørt. Bildene ligger i mappen «Linge viltobs – bilder» i Google Disk, og kolonnen «Bilder» lenker til dem.
+
 ## Oppsett av skriptet
 
 1. Gå til [script.google.com](https://script.google.com), velg **Nytt prosjekt** og kall det «Linge viltobs».
@@ -55,7 +61,7 @@ Jegernes posisjoner lagres ikke i regnearket, men som skriptegenskaper (`POS_…
 5. **Implementer → Ny implementering → Nettapp**. Kjør som: **Meg**. Hvem har tilgang: **Alle** (ikke «Alle med Google-konto», da stopper Google appen med innlogging). Kopier nettapp-adressen (slutter på `/exec`).
 6. Sett adressen inn i `SKRIPT_URL` øverst i skriptet i `docs/index.html`.
 
-Endrer du skriptet senere: **Implementer → Administrer implementeringer → blyanten → Versjon: Ny versjon**, så beholder du samme adresse.
+Endrer du skriptet senere: **Implementer → Administrer implementeringer → blyanten → Versjon: Ny versjon**, så beholder du samme adresse. Ber den nye versjonen om mer tilgang (for eksempel Google Disk for bilder), kjører du `oppsett` én gang og godkjenner.
 
 Endrer dere den felles koden: endre skriptegenskapen `KODE`. Alle skriver deretter inn den nye koden under «Felles lagring» i appen.
 
