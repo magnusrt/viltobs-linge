@@ -13,7 +13,7 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 - Hjort registreres i kategoriene fra «Sett hjort»-skjemaet: spissbukk, eldre bukk, kolle, kalv og ukjent. Rådyr registreres med totalt antall.
 - Skutt dyr: «Dyr skutt» i skjemaet. Hjort i skjemaets kategorier for felte dyr (hannkalv, hunnkalv, bukk/kolle 1½ år, bukk/kolle 2½ år og eldre), rådyr som bukkekje, geitekje, bukk eller geit. Slaktevekt og skuddplass (min posisjon eller krysset); avstanden beregnes. Kartet viser en rød linje fra skuddplassen.
 - Bilder: inntil 6 per observasjon. De krympes på telefonen (1600 punkter), lagres i Google Disk via skriptet og hentes bare med den felles koden. Uten nett venter de på telefonen.
-- Luktkjegle fra din posisjon, beregnet fra vinden fra MET. Kartlaget «Luktkjegle».
+- Luktkjegle fra din posisjon, beregnet fra vinden fra MET. Lengden er så langt vinden blåser på 1 minutt (vindfart × 60 s). Kartlaget «Luktkjegle».
 - Varmekart (kartlaget «Varmekart») over hvor det er sett dyr, vektet med antall: totalt, siste uke eller siste måned, og eventuelt bare observasjoner gjort med vind fra samme kant som nå (±45°) og samme snø som i dag på stedet (ingen, flekkvis eller snødekt, fra NVE). Markørene skjules mens varmekartet vises.
 - Felter: dato og klokkeslett, vær, vindretning (fra), retningen dyret gikk og snøforhold.
 - Vær og vind fylles ut automatisk fra MET Nordic via Open-Meteo (de siste 90 døgnene og inntil 2 døgn fram, ellers ERA5-reanalyse). Feltene kan overstyres.
