@@ -3,7 +3,7 @@
  * - Kartbilder du har sett lagres på enheten og brukes når de finnes (maks MAX_TILES).
  * - Værdata (Open-Meteo) hentes alltid fra nettet og lagres ikke her.
  */
-const SHELL = 'viltobs-shell-v17';
+const SHELL = 'viltobs-shell-v18';
 const TILES = 'viltobs-tiles-v1';
 const MAX_TILES = 4000;
 const NAV_TIMEOUT_MS = 5000;
@@ -17,7 +17,8 @@ const SHELL_FILES = [
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'
 ];
-const TILE_HOSTS = ['server.arcgisonline.com', 'cache.kartverket.no', 'tile.openstreetmap.org'];
+// Kartverkets WMS (Terreng, høydekurver og navn) og høydedata.no (terrengskygge) lagres også, så de virker uten nett.
+const TILE_HOSTS = ['server.arcgisonline.com', 'cache.kartverket.no', 'tile.openstreetmap.org', 'wms.geonorge.no', 'hoydedata.no'];
 const ASSET_HOSTS = ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', event => {
@@ -50,12 +51,15 @@ function withTimeout(promise, ms) {
   return Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), ms))]);
 }
 
-// Siden: nettet først (så oppdateringer kommer fram), lageret ved dårlig eller ingen dekning
+// Siden: nettet først (så oppdateringer kommer fram), lageret ved dårlig eller ingen dekning.
+// Bare selve appen (ikke f.eks. testsiden i test/) lagres som reserve.
+const ROOT = new URL('./', self.location.href).pathname;
 async function page(req) {
   const cache = await caches.open(SHELL);
   try {
     const res = await withTimeout(fetch(req), NAV_TIMEOUT_MS);
-    if (res && res.ok) { cache.put('./', res.clone()); return res; }
+    const path = new URL(req.url).pathname;
+    if (res && res.ok) { if (path === ROOT || path === ROOT + 'index.html') cache.put('./', res.clone()); return res; }
     return (await cache.match('./')) || res;
   } catch (e) {
     return (await cache.match(req, { ignoreSearch: true })) || (await cache.match('./')) || (await cache.match('./index.html')) || Response.error();

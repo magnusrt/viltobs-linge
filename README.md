@@ -7,7 +7,8 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 
 ## Funksjoner
 
-- Kartlag: flyfoto (Esri), Kartverkets topografiske kart i farger og gråtone, og høydekurver med stedsnavn lagt over flyfotoet. Design «Kartblad» med trådkors i midten og koordinatlinje i UTM 33.
+- Kartlag: flyfoto (Esri), «Terreng», «Terreng + flyfoto», Kartverkets topografiske kart i farger og gråtone, og OpenStreetMap. Over kartet kan terrengskygge fra laserdata (hoydedata.no) og høydekurver med stier og stedsnavn (over flyfoto) slås av og på.
+- «Terreng» er satt sammen av Kartverkets WMS (FKB og AR5) i WeHunt-lignende stil: kremfarget bunn, 3D-skygge, rødbrune høydekurver (20 m på oversikt, 5 m fra zoom 15, 1 m fra zoom 17), skog, myr og innmark fra AR5, bygninger, veger, traktorveier og stier. Kartverket velger detaljnivå etter målestokk, og appen regner om oppløsningen så tjenesten får den ekte målestokken på bakken (Web Mercator overdriver den med omtrent det dobbelte her). «Terreng + flyfoto» tar lys og mørke fra flyfotoet og fargene fra Terreng. Design «Kartblad» med trådkors i midten og koordinatlinje i UTM 33.
 - Nye observasjoner plasseres med krysset (flytt kartet og trykk «Legg til ved krysset»), eller med «Avstand fra meg»: skriv inn avstanden fra avstandsmåleren, så tegnes en sirkel rundt deg, og et trykk i kartet legger punktet på sirkelen i den retningen. Med «Kompass» følger retningen toppen av telefonen (hold den flatt og pek mot dyret).
 - Hjort registreres i kategoriene fra «Sett hjort»-skjemaet: spissbukk, eldre bukk, kolle, kalv og ukjent. Rådyr registreres med totalt antall.
 - Skutt dyr: «Dyr skutt» i skjemaet. Hjort i skjemaets kategorier for felte dyr (hannkalv, hunnkalv, bukk/kolle 1½ år, bukk/kolle 2½ år og eldre), rådyr som bukkekje, geitekje, bukk eller geit. Slaktevekt og skuddplass (min posisjon eller krysset); avstanden beregnes. Kartet viser en rød linje fra skuddplassen.
@@ -26,7 +27,8 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 - Alder: den hvite ringen rundt en observasjon tømmes med klokka fra ny til 90 dager gammel. Eldre observasjoner har ingen ring.
 - Statistikk: hjort etter kategori med kalv per kolle og kolle per bukk, felte dyr med snittvekt, observasjoner per måned og per time på døgnet.
 - Hver observasjon viser koordinater i UTM 33 (EUREF89) og grader, med lenke til norgeibilder.no.
-- Appen kan installeres. En service worker (`docs/sw.js`) gjør at den åpner uten nett, og kartbilder du har sett lagres på enheten (inntil 4000 bilder).
+- Appen kan installeres. En service worker (`docs/sw.js`) gjør at den åpner uten nett, og kartbilder du har sett lagres på enheten (inntil 4000 bilder, også Terreng og terrengskygge).
+- `docs/test/` er en testside for nye kart. Den bruker de samme dataene som appen, men har ingen service worker.
 
 ## Snøforhold
 
@@ -71,7 +73,8 @@ Endringer i `docs/` publiseres av GitHub Pages i løpet av et par minutter. Øk 
 
 ## Datakilder og lisenser
 
-- Topografisk kart: © Kartverket, CC BY 4.0.
+- Topografisk kart, Terreng (FKB, AR5, N50) og høydekurver: © Kartverket, CC BY 4.0.
+- Terrengskygge: høydedata © Kartverket (hoydedata.no).
 - Flyfoto: Esri, Maxar, Earthstar Geographics.
 - Værdata: MET Norge (MET Nordic) og ERA5 via Open-Meteo. Open-Meteo er gratis for ikke-kommersiell bruk.
 - Snødata: NVE (seNorge). Terrenghøyde: Kartverket.
