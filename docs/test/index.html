@@ -168,6 +168,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 .seg button + button{border-left:1.5px solid var(--rule)}
 .seg button[aria-pressed="true"]{background:var(--chip-on-bg);color:var(--chip-on-ink)}
 .seg .sw{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 2px var(--chip-bg)}
+.artvalg{width:100%;min-width:0;min-height:50px;border:1.5px solid var(--rule);border-radius:var(--radius-s);background:var(--chip-bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/18px;color:var(--ink);padding:10px 42px 10px 12px;font-family:var(--display);font-weight:600;font-size:18px;letter-spacing:.04em;-webkit-appearance:none;appearance:none}
 .counts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .cnt{display:grid;gap:6px;min-width:0}
 .cnt label{font-family:var(--display);font-weight:600;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
@@ -462,10 +463,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
   </div>
   <form id="obs-form" novalidate>
     <fieldset class="f"><legend>Art</legend>
-      <div class="seg" id="f-art" role="group" aria-label="Art">
-        <button type="button" data-v="Hjort" aria-pressed="false"><span class="sw" style="background:var(--s1)"></span>Hjort</button>
-        <button type="button" data-v="Rådyr" aria-pressed="false"><span class="sw" style="background:var(--s2)"></span>Rådyr</button>
-      </div>
+      <select id="f-art" class="artvalg" aria-label="Art"></select>
+      <input id="f-art-annen" maxlength="30" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Skriv inn art" aria-label="Annen art" hidden>
     </fieldset>
     <div class="counts" id="f-hjort" hidden></div>
     <div class="counts" id="f-raadyr" hidden></div>
@@ -622,6 +621,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
   // lagring og snødata. Tom: observasjoner lagres bare i nettleseren, og snødata hentes direkte fra NVE.
   const SKRIPT_URL = 'https://script.google.com/macros/s/AKfycbwUJ0ztGsIl32_qsMukPpYx_FBMkB_dlg7mQVHcihJUHlU3gJJcQVk2CjD6wt6eeLt9/exec';
   const SPECIES = [['Hjort', 'Hj'], ['Rådyr', 'Rå']];
+  // Arter i nedtrekksmenyen i skjemaet (rekkefølgen brukes for arter du ikke har registrert). «Annen art» gir fritekst.
+  const ARTER = ['Hjort', 'Rådyr', 'Elg', 'Villrein', 'Rev', 'Hare', 'Gaupe', 'Grevling', 'Mår', 'Bever',
+    'Storfugl', 'Orrfugl', 'Jerpe', 'Lirype', 'Fjellrype'];
+  const ANNEN_ART = '__annen';
   const MARK = ['#257de0', '#f47230'];
   // Som i «Sett hjort»-skjemaet (Landbruksdirektoratet)
   const HJORT_KAT = [['spissbukk', 'Spissbukk'], ['eldrebukk', 'Eldre bukk'], ['kolle', 'Kolle'], ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
@@ -1821,14 +1824,60 @@ input[type=number]{font-variant-numeric:tabular-nums}
   $('#f-raadyr').replaceChildren(cntRow('f-antall', 'Antall rådyr'));
   function readKat() { const k = {}; HJORT_KAT.forEach(([key]) => { k[key] = Math.max(0, parseInt($('#f-k-' + key).value, 10) || 0); }); return k; }
   function updTotal() { $('#f-total').textContent = Object.values(readKat()).reduce((a, b) => a + b, 0); }
-  function setArt(a) {
-    selection.art = a || '';
-    $$('#f-art [data-v]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === selection.art)));
-    $('#f-hjort').hidden = selection.art !== 'Hjort';
-    $('#f-raadyr').hidden = selection.art !== 'Rådyr';
+  // Artsnavn slik det lagres: kjente arter med riktig skrivemåte, ellers stor forbokstav
+  function artNavn(t) {
+    const s = String(t || '').trim().replace(/\s+/g, ' ').slice(0, 30);
+    return ARTER.find(a => a.toLowerCase() === s.toLowerCase()) || (s.charAt(0).toUpperCase() + s.slice(1));
+  }
+  // Mine observasjoner per art: lagt inn med navnet mitt i felles lagring (uten navn når jeg ikke er koblet til)
+  function mineArter() {
+    const meg = String(dbOn() ? db.navn || '' : '').trim().toLowerCase(), n = {};
+    state.obs.forEach(o => {
+      if (o.eksempel || String(o.observator || '').trim().toLowerCase() !== meg) return;
+      const a = artNavn(canon(o.art));
+      if (a) n[a] = (n[a] || 0) + 1;
+    });
+    return n;
+  }
+  // Nedtrekksmenyen: artene jeg har registrert mest øverst (med antall), så de andre artene, til slutt «Annen art …»
+  function fyllArtsliste(valgt) {
+    const n = mineArter(), rang = a => { const i = ARTER.indexOf(a); return i < 0 ? 999 : i; };
+    const brukt = Object.keys(n).sort((a, b) => n[b] - n[a] || rang(a) - rang(b) || a.localeCompare(b, 'nb'));
+    const andre = ARTER.filter(a => !(a in n));
+    if (valgt && !(valgt in n) && !ARTER.includes(valgt)) andre.push(valgt);
+    const opt = a => el('option', { value: a, text: n[a] ? `${a} (${n[a]})` : a });
+    const annen = el('option', { value: ANNEN_ART, text: 'Annen art …' });
+    $('#f-art').replaceChildren(el('option', { value: '', text: 'Velg art' }), ...(brukt.length
+      ? [el('optgroup', { label: 'Mest registrert av deg' }, brukt.map(opt)), el('optgroup', { label: 'Andre arter' }, andre.map(opt), annen)]
+      : [andre.map(opt), annen]));
+  }
+  // Viser feltene som hører til arten: kategorier for hjort, antall for de andre
+  function visArt() {
+    const a = selection.art;
+    $('#f-hjort').hidden = a !== 'Hjort';
+    $('#f-raadyr').hidden = !a || a === 'Hjort';
+    if (a && a !== 'Hjort') {
+      const v = $('#f-antall').value;
+      $('#f-raadyr').replaceChildren(cntRow('f-antall', 'Antall ' + a.toLowerCase()));
+      $('#f-antall').value = v;
+    }
     if (state.draft) showSkudd();
   }
-  $$('#f-art [data-v]').forEach(b => b.addEventListener('click', () => setArt(b.dataset.v)));
+  function setArt(a) {
+    selection.art = a || '';
+    $('#f-art').value = selection.art;
+    $('#f-art-annen').value = '';
+    $('#f-art-annen').hidden = true;
+    visArt();
+  }
+  $('#f-art').addEventListener('change', e => {
+    const annen = e.target.value === ANNEN_ART;
+    $('#f-art-annen').hidden = !annen;
+    selection.art = annen ? artNavn($('#f-art-annen').value) : e.target.value;
+    visArt();
+    if (annen) $('#f-art-annen').focus();
+  });
+  $('#f-art-annen').addEventListener('input', e => { selection.art = artNavn(e.target.value); visArt(); });
 
   function setMode(m) {
     state.mode = m;
@@ -2620,7 +2669,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const d = state.draft;
     if (!d || !d.skudd) return;
     const kats = SKUTT_KAT[selection.art] || [];
-    if (!kats.length) { $('#f-skudd-kat').replaceChildren(el('p', { class: 'hint', text: 'Velg hjort eller rådyr først.' })); return; }
+    $('#f-skudd-kat').closest('fieldset').hidden = !!selection.art && !kats.length;   // andre arter: ingen kategorier
+    if (!kats.length) { $('#f-skudd-kat').replaceChildren(el('p', { class: 'hint', text: 'Velg art først.' })); return; }
     $('#f-skudd-kat').replaceChildren(...kats.map(([k, l]) => el('button', {
       type: 'button', class: 'chip', 'data-v': k, 'aria-pressed': String(d.skudd.kat === k),
       onclick: () => { d.skudd.kat = k; renderSkuddKat(); }
@@ -2828,14 +2878,15 @@ input[type=number]{font-variant-numeric:tabular-nums}
       bilder: (o.bilder || []).map(b => Object.assign({}, b)), bilder0: (o.bilder || []).slice(), nyeBilder: [] };
     state.touched = { vaer: !isNew, vind: !isNew, sno: !isNew };
     $('#form-title').textContent = isNew ? 'Ny observasjon' : 'Rediger observasjon';
-    const art0 = o.art ? canon(o.art) : (isNew ? (ui.load().sisteArt || '') : '');
-    setArt(slot(art0) >= 0 ? art0 : '');
+    const art0 = o.art ? artNavn(canon(o.art)) : (isNew ? (ui.load().sisteArt || '') : '');
+    fyllArtsliste(art0);
+    setArt(art0);
     $('#f-vekt').value = o.skudd && o.skudd.vekt != null ? o.skudd.vekt : '';
     showSkudd();
     visSkjemaBilder();
     HJORT_KAT.forEach(([k]) => { $('#f-k-' + k).value = o.kat ? (Number(o.kat[k]) || 0) : 0; });
     updTotal();
-    $('#f-antall').value = canon(o.art) === 'Rådyr' ? (o.antall || 1) : 1;
+    $('#f-antall').value = o.art && canon(o.art) !== 'Hjort' ? (o.antall || 1) : 1;
     $('#f-tid').value = o.tid || osloNow();
     setSel('vaer', o.vaer); setSel('vind', o.vind); setSel('gikk', o.gikk); setSel('sno', o.sno);
     $('#auto-vaer').hidden = true; $('#auto-vind').hidden = true; $('#auto-sno').hidden = true;
@@ -3032,22 +3083,23 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const tid = $('#f-tid').value;
     const errEl = $('#f-err');
     const fail = (t, f) => { errEl.textContent = t; errEl.hidden = false; if (f) f.focus(); };
-    if (!art) return fail('Velg hjort eller rådyr.');
+    if (!art) return $('#f-art').value === ANNEN_ART ? fail('Skriv inn arten.', $('#f-art-annen')) : fail('Velg art.', $('#f-art'));
     if (art === 'Hjort') {
       kat = readKat();
       antall = Object.values(kat).reduce((a, b) => a + b, 0);
       if (antall < 1) return fail('Angi antall for minst én kategori (spissbukk, eldre bukk, kolle, kalv eller ukjent).', $('#f-k-spissbukk'));
     } else {
       antall = parseInt($('#f-antall').value, 10);
-      if (!(antall >= 1 && antall <= 99)) return fail('Antall rådyr må være mellom 1 og 99.', $('#f-antall'));
+      if (!(antall >= 1 && antall <= 99)) return fail('Antall må være mellom 1 og 99.', $('#f-antall'));
     }
     let skudd = null;
     if (d.skudd) {
-      if (!d.skudd.kat) return fail('Velg hvilket dyr som ble skutt.');
+      const kats = SKUTT_KAT[art];   // andre arter enn hjort og rådyr har ingen kategorier og lagres som «Skutt»
+      if (kats && !d.skudd.kat) return fail('Velg hvilket dyr som ble skutt.');
       if (d.skudd.lat == null) return fail('Velg skuddplass: «Min posisjon» eller «Velg med krysset».');
       const v = parseFloat(String($('#f-vekt').value).replace(',', '.'));
       skudd = {
-        kat: d.skudd.kat, vekt: isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : null,
+        kat: kats ? d.skudd.kat : 'Skutt', vekt: isFinite(v) && v > 0 ? Math.round(v * 10) / 10 : null,
         lat: Math.round(d.skudd.lat * 1e6) / 1e6, lon: Math.round(d.skudd.lon * 1e6) / 1e6,
         avstand: Math.round(brgDist(d.skudd.lat, d.skudd.lon, d.lat, d.lon).dist)
       };
@@ -3148,18 +3200,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - sync.last > 30e3) syncSoon(0); });
     const canSW = 'serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')
       && !/googleusercontent\.com$|script\.google\.com$/.test(location.hostname);
-    // TESTSIDE: registrerer ingen service worker. Appens service worker lagrer siste side den åpnet som
-    // reserve uten nett; er det denne testsiden, slettes den der, så appen ikke åpner testsiden uten nett.
-    if (canSW && window.caches) {
-      const rydd = async () => {
-        const rot = new URL('../', location.href).href;
-        for (const k of (await caches.keys()).filter(k => k.startsWith('viltobs-shell-'))) {
-          const c = await caches.open(k), hit = await c.match(rot);
-          if (hit && (await hit.text()).includes('TESTSIDE')) await c.delete(rot);
-        }
-      };
-      [3e3, 15e3].forEach(t => setTimeout(() => rydd().catch(() => null), t));
-    }
+    // TESTSIDE: registrerer ingen service worker (appens service worker lagrer ikke testsiden).
     if (!storageOk) toast('Nettleseren tillater ikke lagring. Observasjoner forsvinner når siden lukkes.', true);
   })();
 })();
