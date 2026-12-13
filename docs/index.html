@@ -2073,7 +2073,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if (seq !== luktSeq || !gps.pos) return;
     luktLayer.clearLayers();
     const stil = { color: '#C98B00', weight: 1.5, dashArray: '5 5', fillColor: '#FFC233', fillOpacity: 0.22, interactive: false };
-    let tupp, tekst, lengdeTekst = '';
+    let tupp, tekst;
     if (v.speed < 0.5) {
       luktLayer.addLayer(L.circle(pos, Object.assign({ radius: 120 }, stil)));
       tupp = dest(pos[0], pos[1], 0, 140);
@@ -2081,16 +2081,15 @@ input[type=number]{font-variant-numeric:tabular-nums}
     } else {
       const ned = (v.dir + 180) % 360;                                   // lukten driver dit vinden blåser
       const halv = Math.max(12, Math.min(40, 40 - v.speed * 4));         // smalere i sterk vind
-      const lengde = v.speed * 60;                                       // så langt vinden blåser på 1 minutt
+      const lengde = Math.max(200, Math.min(1200, 150 + 120 * v.speed)); // lengre i sterk vind
       const pts = [pos];
       for (let i = 0; i <= 16; i++) pts.push(dest(pos[0], pos[1], ned - halv + (2 * halv * i) / 16, lengde));
       luktLayer.addLayer(L.polygon(pts, stil));
       tupp = dest(pos[0], pos[1], ned, lengde + 60);
       tekst = `Vind fra ${retningNavn(v.dir)} ${deg(v.speed, 1)} m/s`;
-      lengdeTekst = ` Lengden er så langt vinden blåser på 1 minutt: ${Math.round(lengde)} m.`;
     }
     const lbl = L.marker(tupp, { icon: L.divIcon({ html: el('span', { text: tekst }), className: 'luktlbl', iconSize: [0, 0] }), keyboard: false, zIndexOffset: 700 });
-    lbl.on('click', () => toast(`Luktkjegle: ${tekst} (MET, nå). Den viser omtrent hvor lukten din driver.${lengdeTekst} Fallvind, termikk og terreng kan gi andre retninger.`));
+    lbl.on('click', () => toast(`Luktkjegle: ${tekst} (MET, nå). Den viser omtrent hvor lukten din driver. Fallvind, termikk og terreng kan gi andre retninger.`));
     luktLayer.addLayer(lbl);
   }
   setInterval(() => { if (document.visibilityState === 'visible') tegnLukt(); }, 15 * 60e3);
