@@ -467,6 +467,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
       <input id="f-art-annen" maxlength="30" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Skriv inn art" aria-label="Annen art" hidden>
     </fieldset>
     <div class="counts" id="f-hjort" hidden></div>
+    <div class="counts" id="f-elg" hidden></div>
     <div class="counts" id="f-raadyr" hidden></div>
     <div class="skutt">
       <button class="chip" type="button" id="f-skutt" aria-pressed="false">Dyr skutt</button>
@@ -628,10 +629,19 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const MARK = ['#257de0', '#f47230'];
   // Som i «Sett hjort»-skjemaet (Landbruksdirektoratet)
   const HJORT_KAT = [['spissbukk', 'Spissbukk'], ['eldrebukk', 'Eldre bukk'], ['kolle', 'Kolle'], ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
-  // Felte dyr: hjort som i skjemaet, rådyr med kjønn og kje/voksen
+  // Som i «Sett elg»: kyr telles i sin kategori, kalvene (også de som følger ku) under Kalv
+  const ELG_KAT = [['okse', 'Okse'], ['kuutenkalv', 'Ku uten kalv'], ['ku1kalv', 'Ku med 1 kalv'], ['ku2kalv', 'Ku med 2+ kalver'],
+    ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
+  const KAT = { Hjort: HJORT_KAT, Elg: ELG_KAT };
+  // Elgkategoriene krever skriptversjon 6 (egne kolonner i regnearket). Med eldre skript registreres elg med antall.
+  const ELG_SKRIPT = 6;
+  const elgKatOk = () => !dbOn() || (Number(db.versjon) || 0) >= ELG_SKRIPT;
+  // Felte dyr: hjort og elg som i skjemaene, rådyr med kjønn og kje/voksen
   const SKUTT_KAT = {
     Hjort: [['hannkalv', 'Hannkalv'], ['hunnkalv', 'Hunnkalv'], ['bukk15', 'Bukk 1½ år'], ['kolle15', 'Kolle 1½ år'], ['bukk25', 'Bukk 2½ år og eldre'], ['kolle25', 'Kolle 2½ år og eldre']],
-    'Rådyr': [['bukkekje', 'Bukkekje'], ['geitekje', 'Geitekje'], ['bukk', 'Bukk'], ['geit', 'Geit']]
+    'Rådyr': [['bukkekje', 'Bukkekje'], ['geitekje', 'Geitekje'], ['bukk', 'Bukk'], ['geit', 'Geit']],
+    Elg: [['hannkalv', 'Hannkalv'], ['hunnkalv', 'Hunnkalv'], ['okse15', 'Okse 1½ år'], ['kvige15', 'Kvige 1½ år'],
+      ['okse25', 'Okse 2½ år og eldre'], ['ku25', 'Ku 2½ år og eldre']]
   };
   function skuttNavn(k) {
     for (const a in SKUTT_KAT) { const f = SKUTT_KAT[a].find(x => x[0] === k); if (f) return f[1]; }
@@ -734,7 +744,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   function canon(art) { const i = slot(art); return i >= 0 ? SPECIES[i][0] : String(art || '').trim(); }
   function katText(o) {
     if (!o.kat) return '';
-    return HJORT_KAT.filter(([k]) => Number(o.kat[k]) > 0).map(([k, l]) => `${o.kat[k]} ${l.toLowerCase()}`).join(', ');
+    return (KAT[artNavn(canon(o.art))] || HJORT_KAT).filter(([k]) => Number(o.kat[k]) > 0).map(([k, l]) => `${o.kat[k]} ${l.toLowerCase()}`).join(', ');
   }
   const markColor = art => { const i = slot(art); return i < 0 ? ANNET : MARK[i]; };
   const cssColor = art => { const i = slot(art); return i < 0 ? 'var(--s0)' : `var(--s${i + 1})`; };
@@ -1822,8 +1832,16 @@ input[type=number]{font-variant-numeric:tabular-nums}
   $('#f-hjort').replaceChildren(...HJORT_KAT.map(([k, l]) => cntRow('f-k-' + k, l)),
     el('p', { class: 'total' }, 'Totalt ', el('b', { id: 'f-total', text: '0' }), ' hjort'));
   $('#f-raadyr').replaceChildren(cntRow('f-antall', 'Antall rådyr'));
-  function readKat() { const k = {}; HJORT_KAT.forEach(([key]) => { k[key] = Math.max(0, parseInt($('#f-k-' + key).value, 10) || 0); }); return k; }
-  function updTotal() { $('#f-total').textContent = Object.values(readKat()).reduce((a, b) => a + b, 0); }
+  $('#f-elg').replaceChildren(...ELG_KAT.map(([k, l]) => cntRow('f-e-' + k, l)),
+    el('p', { class: 'hint', text: 'Kalver føres under Kalv, også kalver som følger ku.' }),
+    el('p', { class: 'total' }, 'Totalt ', el('b', { id: 'f-total-elg', text: '0' }), ' elg'));
+  function readKat(art) {
+    const pre = art === 'Elg' ? 'f-e-' : 'f-k-', k = {};
+    (KAT[art] || HJORT_KAT).forEach(([key]) => { k[key] = Math.max(0, parseInt($('#' + pre + key).value, 10) || 0); });
+    return k;
+  }
+  const sumKat = art => Object.values(readKat(art)).reduce((a, b) => a + b, 0);
+  function updTotal() { $('#f-total').textContent = sumKat('Hjort'); $('#f-total-elg').textContent = sumKat('Elg'); }
   // Artsnavn slik det lagres: kjente arter med riktig skrivemåte, ellers stor forbokstav
   function artNavn(t) {
     const s = String(t || '').trim().replace(/\s+/g, ' ').slice(0, 30);
@@ -1853,10 +1871,11 @@ input[type=number]{font-variant-numeric:tabular-nums}
   }
   // Viser feltene som hører til arten: kategorier for hjort, antall for de andre
   function visArt() {
-    const a = selection.art;
+    const a = selection.art, medKat = a === 'Hjort' || (a === 'Elg' && elgKatOk());
     $('#f-hjort').hidden = a !== 'Hjort';
-    $('#f-raadyr').hidden = !a || a === 'Hjort';
-    if (a && a !== 'Hjort') {
+    $('#f-elg').hidden = !(a === 'Elg' && medKat);
+    $('#f-raadyr').hidden = !a || medKat;
+    if (a && !medKat) {
       const v = $('#f-antall').value;
       $('#f-raadyr').replaceChildren(cntRow('f-antall', 'Antall ' + a.toLowerCase()));
       $('#f-antall').value = v;
@@ -1971,6 +1990,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     db.steder = Array.from(st.values());
     db.synket = new Date().toISOString(); db.feil = ''; db.feilGrunn = '';
     if (Array.isArray(r.besok)) db.besok = r.besok;
+    if (r.versjon) db.versjon = r.versjon;
     setTimeout(bildeKo, 0);
     sync.last = Date.now();
     dbSave();
@@ -2884,7 +2904,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
     $('#f-vekt').value = o.skudd && o.skudd.vekt != null ? o.skudd.vekt : '';
     showSkudd();
     visSkjemaBilder();
-    HJORT_KAT.forEach(([k]) => { $('#f-k-' + k).value = o.kat ? (Number(o.kat[k]) || 0) : 0; });
+    HJORT_KAT.forEach(([k]) => { $('#f-k-' + k).value = o.kat && art0 === 'Hjort' ? (Number(o.kat[k]) || 0) : 0; });
+    // Elg uten kategorier (registrert før de kom): antallet legges under Ukjent
+    ELG_KAT.forEach(([k]) => { $('#f-e-' + k).value = art0 !== 'Elg' ? 0 : o.kat ? (Number(o.kat[k]) || 0) : (k === 'ukjent' && o.id ? (o.antall || 0) : 0); });
     updTotal();
     $('#f-antall').value = o.art && canon(o.art) !== 'Hjort' ? (o.antall || 1) : 1;
     $('#f-tid').value = o.tid || osloNow();
@@ -3084,10 +3106,12 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const errEl = $('#f-err');
     const fail = (t, f) => { errEl.textContent = t; errEl.hidden = false; if (f) f.focus(); };
     if (!art) return $('#f-art').value === ANNEN_ART ? fail('Skriv inn arten.', $('#f-art-annen')) : fail('Velg art.', $('#f-art'));
-    if (art === 'Hjort') {
-      kat = readKat();
+    if (art === 'Hjort' || (art === 'Elg' && elgKatOk())) {
+      kat = readKat(art);
       antall = Object.values(kat).reduce((a, b) => a + b, 0);
-      if (antall < 1) return fail('Angi antall for minst én kategori (spissbukk, eldre bukk, kolle, kalv eller ukjent).', $('#f-k-spissbukk'));
+      if (antall < 1) return art === 'Elg'
+        ? fail('Angi antall for minst én kategori (okse, ku, kalv eller ukjent).', $('#f-e-okse'))
+        : fail('Angi antall for minst én kategori (spissbukk, eldre bukk, kolle, kalv eller ukjent).', $('#f-k-spissbukk'));
     } else {
       antall = parseInt($('#f-antall').value, 10);
       if (!(antall >= 1 && antall <= 99)) return fail('Antall må være mellom 1 og 99.', $('#f-antall'));
