@@ -990,9 +990,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
     // På Retina hentes flyfoto ett zoomnivå dypere (skarpere bilde). Esri har bilder til nivå 18 her.
     'Flyfoto': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { detectRetina: true, maxNativeZoom: RETINA ? 17 : 18, maxZoom: RETINA ? 21 : 20, attribution: 'Flyfoto: Esri, Maxar, Earthstar Geographics' }),
     'Terreng': L.featureGroup([
-      terrengLag('kd_arealdekkeflate,fkb_arealdekke,kd_vannflate,fkb_vann', 'tilePane', 'terreng-flate', true),
+      terrengLag('kd_arealdekkeflate,fkb_arealdekke', 'tilePane', 'terreng-flate', true),
       terrengLag('kd_hoydekurver,fkb_hoydekurver', 'terrengKurver', 'terreng-kurver', true),
-      terrengLag(['kd_elver', 'kd_veger', 'fkb_samferdsel', 'traktorveg_sti', 'kd_bygninger', 'fkb_bygning', 'kd_hoydepunkt', 'hoydetall5punkt',
+      // Vann tegnes over skyggen og i Kartverkets blåfarge, så sjøer og fjord blir tydelige.
+      terrengLag(['kd_vannflate', 'fkb_vann', 'kd_elver', 'kd_veger', 'fkb_samferdsel', 'traktorveg_sti', 'kd_bygninger', 'fkb_bygning', 'kd_hoydepunkt', 'hoydetall5punkt',
         'hoydetall5linje', 'kd_stedsnavn', 'stedsnavn5punkt', 'stedsnavn5linje', 'stedsnavn1punkt', 'stedsnavn1linje'].join(','), 'terrengDetaljer', 'terreng-detaljer', false)
     ]),
     'Topografisk': kvLayer('topo'),
