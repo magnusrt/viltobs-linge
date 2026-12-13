@@ -65,10 +65,13 @@ svg.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wid
 /* Terrengskygge: multipliseres med kartet under. Lysstyrken løftes så flatt terreng blir hvitt og bare skyggene vises. */
 .leaflet-skygge-pane{mix-blend-mode:multiply;filter:brightness(1.55);opacity:.8}
 .base-flyfoto .leaflet-skygge-pane{opacity:.5}
-/* Terreng: dempede flatefarger, litt mørkere kurver og mykere skygge */
-.base-terreng .leaflet-skygge-pane{opacity:.55}
-.terreng-flate{filter:saturate(.7) brightness(1.04)}
-.terreng-kurver{filter:brightness(.85) saturate(1.2)}
+/* Terreng (WeHunt-stil): kremfarget bunn, kraftig 3D-skygge med lys og skygge, rødbrune kurver, lys grønn skog.
+   Kremtonen multipliseres over flatene. Skyggen brukes med hard-light: flatt terreng (grått) blir nøytralt,
+   solsiden lysere og skyggesiden mørkere. */
+.leaflet-terrengTone-pane{mix-blend-mode:multiply}
+.base-terreng .leaflet-skygge-pane{mix-blend-mode:hard-light;filter:brightness(.78) contrast(1.2);opacity:.8}
+.terreng-flate{filter:saturate(.75) brightness(1.1) hue-rotate(12deg)}
+.terreng-kurver{filter:brightness(.55) saturate(1.6) hue-rotate(-12deg)}
 
 /* Topplinje */
 .appbar{position:fixed;z-index:1000;display:flex;align-items:center;gap:10px}
@@ -968,6 +971,13 @@ input[type=number]{font-variant-numeric:tabular-nums}
   // Kartverket velger detaljnivå etter målestokk. I Web Mercator virker målestokken her (62° N) dobbelt så grov
   // som den er, så tjenesten ville vist grovere data enn den burde. Med ekteSkala regnes oppløsningen om, så
   // tjenesten får den ekte målestokken på bakken: AR5 og 5 m-kurver fra zoom 15, 1 m-kurver fra zoom 17.
+  map.createPane('terrengTone');
+  map.getPane('terrengTone').style.zIndex = 210;
+  map.getPane('terrengTone').style.pointerEvents = 'none';
+  // Kremtone uten nettrafikk. Ligger i en egen LayerGroup så den ikke teller som «kartbilde lastet» i kartlagshelsen.
+  const KremTone = L.GridLayer.extend({
+    createTile() { const d = document.createElement('div'); d.style.background = '#f2e9d4'; return d; }
+  });
   map.createPane('terrengKurver');
   map.getPane('terrengKurver').style.zIndex = 230;
   map.getPane('terrengKurver').style.pointerEvents = 'none';
@@ -990,6 +1000,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     // På Retina hentes flyfoto ett zoomnivå dypere (skarpere bilde). Esri har bilder til nivå 18 her.
     'Flyfoto': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { detectRetina: true, maxNativeZoom: RETINA ? 17 : 18, maxZoom: RETINA ? 21 : 20, attribution: 'Flyfoto: Esri, Maxar, Earthstar Geographics' }),
     'Terreng': L.featureGroup([
+      L.layerGroup([new KremTone({ pane: 'terrengTone', maxZoom: 20 })]),
       terrengLag('kd_arealdekkeflate,fkb_arealdekke', 'tilePane', 'terreng-flate', true),
       terrengLag('kd_hoydekurver,fkb_hoydekurver', 'terrengKurver', 'terreng-kurver', true),
       // Vann tegnes over skyggen og i Kartverkets blåfarge, så sjøer og fjord blir tydelige.
@@ -1001,11 +1012,12 @@ input[type=number]{font-variant-numeric:tabular-nums}
     'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-bidragsytere' })
   };
   // Terrengskygge fra Kartverkets laserdata (hoydedata.no), hentet som bilder i Web Mercator.
+  // Bildene hentes i vanlig oppløsning også på Retina: skyggen blir mykere, uten skravering, og bruker en fjerdedel så mye data.
   const HD_ATTR = 'Høydedata © <a href="https://hoydedata.no/" target="_blank" rel="noopener">Kartverket</a>';
   const SkyggeLayer = L.TileLayer.extend({
     getTileUrl(c) {
       const b = this._tileCoordsToNwSe(c), crs = this._map.options.crs;
-      const nw = crs.project(b[0]), se = crs.project(b[1]), px = this.getTileSize().x * (RETINA ? 2 : 1);
+      const nw = crs.project(b[0]), se = crs.project(b[1]), px = this.getTileSize().x;
       return 'https://hoydedata.no/arcgis/rest/services/DTM/ImageServer/exportImage?f=image&format=jpgpng'
         + `&bbox=${nw.x.toFixed(2)},${se.y.toFixed(2)},${se.x.toFixed(2)},${nw.y.toFixed(2)}&bboxSR=3857&imageSR=3857&size=${px},${px}`
         + '&renderingRule=' + encodeURIComponent('{"rasterFunction":"skyggerelieff"}');
