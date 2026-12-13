@@ -21,22 +21,30 @@
  *      Har du implementert før: Administrer implementeringer → blyanten → Ny versjon.
  */
 
-var VERSJON = 5;
+var VERSJON = 6;
 var NVE = 'https://gts.nve.no/api/GridTimeSeries/';
 var REGNEARK_NAVN = 'Linge viltobs – data';
 
-// Hjort som i «Sett hjort»-skjemaet. Felte dyr som i skjemaet (hjort) og med kjønn og kje/voksen (rådyr).
+// Hjort som i «Sett hjort»-skjemaet og elg som i «Sett elg» (kalver føres under Kalv, også kalver som følger ku).
+// Felte dyr som i skjemaene (hjort og elg) og med kjønn og kje/voksen (rådyr).
 var HJORT_KAT = [['spissbukk', 'Spissbukk'], ['eldrebukk', 'Eldre bukk'], ['kolle', 'Kolle'], ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
+var ELG_KAT = [['okse', 'Okse'], ['kuutenkalv', 'Ku uten kalv'], ['ku1kalv', 'Ku med 1 kalv'], ['ku2kalv', 'Ku med 2+ kalver'],
+  ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
+// Alle kategorikolonnene i arket. Kalv og Ukjent brukes av både hjort og elg; kolonnen Art skiller dem.
+var KAT_KOL = HJORT_KAT.concat(ELG_KAT).map(function (k) { return k[1]; })
+  .filter(function (l, i, a) { return a.indexOf(l) === i; });
+function katListe(art) { return String(art || '').trim().toLowerCase() === 'elg' ? ELG_KAT : HJORT_KAT; }
 var SKUTT_KAT = {
   hannkalv: 'Hannkalv', hunnkalv: 'Hunnkalv', bukk15: 'Bukk 1½ år', kolle15: 'Kolle 1½ år',
   bukk25: 'Bukk 2½ år og eldre', kolle25: 'Kolle 2½ år og eldre',
+  okse15: 'Okse 1½ år', kvige15: 'Kvige 1½ år', okse25: 'Okse 2½ år og eldre', ku25: 'Ku 2½ år og eldre',
   bukkekje: 'Bukkekje', geitekje: 'Geitekje', bukk: 'Bukk', geit: 'Geit'
 };
-var KOL_OBS = ['ID', 'Tidspunkt', 'Art', 'Antall'].concat(HJORT_KAT.map(function (k) { return k[1]; }), [
+var KOL_OBS = ['ID', 'Tidspunkt', 'Art', 'Antall'].concat(KAT_KOL, [
   'Gikk mot', 'Vær', 'Vind fra', 'Snø', 'Breddegrad', 'Lengdegrad', 'Observatør',
   'Skutt', 'Slaktevekt (kg)', 'Skuddavstand (m)', 'Skuddplass bredde', 'Skuddplass lengde', 'Bilder',
   'Værdata', 'Snødata', 'Registrert', 'Endret', 'Slettet', 'Ekstra']);
-var TALL_OBS = ['Antall'].concat(HJORT_KAT.map(function (k) { return k[1]; }), [
+var TALL_OBS = ['Antall'].concat(KAT_KOL, [
   'Breddegrad', 'Lengdegrad', 'Slaktevekt (kg)', 'Skuddavstand (m)', 'Skuddplass bredde', 'Skuddplass lengde']);
 var KOL_STED = ['ID', 'Navn', 'Breddegrad', 'Lengdegrad', 'Registrert', 'Endret', 'Slettet', 'Ekstra'];
 var TALL_STED = ['Breddegrad', 'Lengdegrad'];
@@ -173,18 +181,20 @@ function tilRadObs(x, t) {
     'Værdata': tekst(x.vaerdata, 600), 'Snødata': tekst(x.snodata, 600), 'Registrert': tekst(x.registrert, 40),
     'Endret': new Date(t).toISOString(), 'Slettet': '', 'Ekstra': ekstra(x, KJENTE_OBS)
   };
-  HJORT_KAT.forEach(function (k) { v[k[1]] = kat ? tall(kat[k[0]]) : ''; });
+  KAT_KOL.forEach(function (l) { v[l] = ''; });
+  if (kat) katListe(x.art).forEach(function (k) { v[k[1]] = tall(kat[k[0]]); });
   return v;
 }
 
 function fraRadObs(g) {
   var lat = tallInn(g('Breddegrad')), lon = tallInn(g('Lengdegrad'));
   if (lat === null || lon === null) return null;
-  var harKat = HJORT_KAT.some(function (k) { return g(k[1]) !== ''; });
+  var liste = katListe(g('Art'));
+  var harKat = liste.some(function (k) { return g(k[1]) !== ''; });
   var kat = null, sum = 0;
   if (harKat) {
     kat = {};
-    HJORT_KAT.forEach(function (k) { kat[k[0]] = tallInn(g(k[1])) || 0; sum += kat[k[0]]; });
+    liste.forEach(function (k) { kat[k[0]] = tallInn(g(k[1])) || 0; sum += kat[k[0]]; });
   }
   var skuttTekst = String(g('Skutt')).trim(), skudd = null;
   if (skuttTekst) {
