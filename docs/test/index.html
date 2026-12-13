@@ -72,6 +72,8 @@ svg.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wid
 .base-terreng .leaflet-skygge-pane{mix-blend-mode:hard-light;filter:brightness(.78) contrast(1.2);opacity:.8}
 .terreng-flate{filter:saturate(.75) brightness(1.1) hue-rotate(12deg)}
 .terreng-kurver{filter:brightness(.55) saturate(1.6) hue-rotate(-12deg)}
+/* Terreng + flyfoto: fargene fra Terreng, lys og mørke (trær, steinur, snø) fra flyfotoet */
+.leaflet-terrengFoto-pane{mix-blend-mode:luminosity;filter:brightness(1.8) contrast(.9);opacity:.75}
 
 /* Topplinje */
 .appbar{position:fixed;z-index:1000;display:flex;align-items:center;gap:10px}
@@ -978,6 +980,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
   const KremTone = L.GridLayer.extend({
     createTile() { const d = document.createElement('div'); d.style.background = '#f2e9d4'; return d; }
   });
+  map.createPane('terrengFoto');
+  map.getPane('terrengFoto').style.zIndex = 215;
+  map.getPane('terrengFoto').style.pointerEvents = 'none';
   map.createPane('terrengKurver');
   map.getPane('terrengKurver').style.zIndex = 230;
   map.getPane('terrengKurver').style.pointerEvents = 'none';
@@ -996,17 +1001,23 @@ input[type=number]{font-variant-numeric:tabular-nums}
     layers, format: 'image/png', transparent: true, version: '1.3.0', detectRetina: true,
     pane, className, ekteSkala, maxNativeZoom: 20, maxZoom: 20, attribution: KV_ATTR
   });
+  // Terreng settes sammen av egne lag-instanser for hvert kartvalg (et lag kan bare høre til ett kartvalg om gangen).
+  const terrengLagene = (medFoto) => [
+    L.layerGroup([new KremTone({ pane: 'terrengTone', maxZoom: 20 })]),
+    terrengLag('kd_arealdekkeflate,fkb_arealdekke', 'tilePane', 'terreng-flate', true),
+    terrengLag('kd_hoydekurver,fkb_hoydekurver', 'terrengKurver', 'terreng-kurver', true),
+    // Vann tegnes over skyggen og i Kartverkets blåfarge, så sjøer og fjord blir tydelige.
+    terrengLag(['kd_vannflate', 'fkb_vann', 'kd_elver', 'kd_veger', 'fkb_samferdsel', 'traktorveg_sti', 'kd_bygninger', 'fkb_bygning', 'kd_hoydepunkt', 'hoydetall5punkt',
+      'hoydetall5linje', 'kd_stedsnavn', 'stedsnavn5punkt', 'stedsnavn5linje', 'stedsnavn1punkt', 'stedsnavn1linje'].join(','), 'terrengDetaljer', 'terreng-detaljer', false)
+  ].concat(medFoto ? [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    detectRetina: true, maxNativeZoom: RETINA ? 17 : 18, maxZoom: RETINA ? 21 : 20, pane: 'terrengFoto',
+    attribution: 'Flyfoto: Esri, Maxar, Earthstar Geographics'
+  })] : []);
   const base = {
     // På Retina hentes flyfoto ett zoomnivå dypere (skarpere bilde). Esri har bilder til nivå 18 her.
     'Flyfoto': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { detectRetina: true, maxNativeZoom: RETINA ? 17 : 18, maxZoom: RETINA ? 21 : 20, attribution: 'Flyfoto: Esri, Maxar, Earthstar Geographics' }),
-    'Terreng': L.featureGroup([
-      L.layerGroup([new KremTone({ pane: 'terrengTone', maxZoom: 20 })]),
-      terrengLag('kd_arealdekkeflate,fkb_arealdekke', 'tilePane', 'terreng-flate', true),
-      terrengLag('kd_hoydekurver,fkb_hoydekurver', 'terrengKurver', 'terreng-kurver', true),
-      // Vann tegnes over skyggen og i Kartverkets blåfarge, så sjøer og fjord blir tydelige.
-      terrengLag(['kd_vannflate', 'fkb_vann', 'kd_elver', 'kd_veger', 'fkb_samferdsel', 'traktorveg_sti', 'kd_bygninger', 'fkb_bygning', 'kd_hoydepunkt', 'hoydetall5punkt',
-        'hoydetall5linje', 'kd_stedsnavn', 'stedsnavn5punkt', 'stedsnavn5linje', 'stedsnavn1punkt', 'stedsnavn1linje'].join(','), 'terrengDetaljer', 'terreng-detaljer', false)
-    ]),
+    'Terreng': L.featureGroup(terrengLagene(false)),
+    'Terreng + flyfoto': L.featureGroup(terrengLagene(true)),
     'Topografisk': kvLayer('topo'),
     'Topo gråtone': kvLayer('topograatone'),
     'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-bidragsytere' })
@@ -1036,7 +1047,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     })
   };
   const BASE_NAMES = Object.keys(base);
-  const KILDE = { 'Flyfoto': 'Esri', 'Terreng': 'Kartverket', 'Topografisk': 'Kartverket', 'Topo gråtone': 'Kartverket', 'OpenStreetMap': 'OpenStreetMap' };
+  const KILDE = { 'Flyfoto': 'Esri', 'Terreng': 'Kartverket', 'Terreng + flyfoto': 'Kartverket', 'Topografisk': 'Kartverket', 'Topo gråtone': 'Kartverket', 'OpenStreetMap': 'OpenStreetMap' };
 
   // Kartlagshelse: bytter automatisk lag hvis et lag ikke laster en eneste rute
   const health = {};
@@ -1063,7 +1074,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   // Terrengskyggen dempes over flyfoto, som har egne skygger.
   function baseClass() {
     document.body.classList.toggle('base-flyfoto', currentBase === 'Flyfoto');
-    document.body.classList.toggle('base-terreng', currentBase === 'Terreng');
+    document.body.classList.toggle('base-terreng', currentBase === 'Terreng' || currentBase === 'Terreng + flyfoto');
   }
   function switchBase(name) {
     if (base[currentBase]) map.removeLayer(base[currentBase]);
