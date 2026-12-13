@@ -1849,7 +1849,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const annen = el('option', { value: ANNEN_ART, text: 'Annen art …' });
     $('#f-art').replaceChildren(el('option', { value: '', text: 'Velg art' }), ...(brukt.length
       ? [el('optgroup', { label: 'Mest registrert av deg' }, brukt.map(opt)), el('optgroup', { label: 'Andre arter' }, andre.map(opt), annen)]
-      : [andre.map(opt), annen]));
+      : [...andre.map(opt), annen]));
   }
   // Viser feltene som hører til arten: kategorier for hjort, antall for de andre
   function visArt() {
