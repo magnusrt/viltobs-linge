@@ -65,6 +65,10 @@ svg.ic{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-wid
 /* Terrengskygge: multipliseres med kartet under. Lysstyrken løftes så flatt terreng blir hvitt og bare skyggene vises. */
 .leaflet-skygge-pane{mix-blend-mode:multiply;filter:brightness(1.55);opacity:.8}
 .base-flyfoto .leaflet-skygge-pane{opacity:.5}
+/* Terreng: dempede flatefarger, litt mørkere kurver og mykere skygge */
+.base-terreng .leaflet-skygge-pane{opacity:.55}
+.terreng-flate{filter:saturate(.7) brightness(1.04)}
+.terreng-kurver{filter:brightness(.85) saturate(1.2)}
 
 /* Topplinje */
 .appbar{position:fixed;z-index:1000;display:flex;align-items:center;gap:10px}
@@ -960,9 +964,37 @@ input[type=number]{font-variant-numeric:tabular-nums}
   map.getPane('topoOverlay').style.zIndex = 250;
   map.getPane('topoOverlay').style.pointerEvents = 'none';
   const RETINA = L.Browser.retina;
+  // «Terreng»: eget kart satt sammen av Kartverkets detaljdata (FKB og AR5) med dempede farger.
+  // Kartverket velger detaljnivå etter målestokk. I Web Mercator virker målestokken her (62° N) dobbelt så grov
+  // som den er, så tjenesten ville vist grovere data enn den burde. Med ekteSkala regnes oppløsningen om, så
+  // tjenesten får den ekte målestokken på bakken: AR5 og 5 m-kurver fra zoom 15, 1 m-kurver fra zoom 17.
+  map.createPane('terrengKurver');
+  map.getPane('terrengKurver').style.zIndex = 230;
+  map.getPane('terrengKurver').style.pointerEvents = 'none';
+  map.createPane('terrengDetaljer');
+  map.getPane('terrengDetaljer').style.zIndex = 240;
+  map.getPane('terrengDetaljer').style.pointerEvents = 'none';
+  const TerrengWMS = L.TileLayer.WMS.extend({
+    options: { ekteSkala: false },
+    getTileUrl(c) {
+      const lat = this._tileCoordsToBounds(c).getCenter().lat * Math.PI / 180;
+      const dpi = (RETINA ? 144 : 72) * (this.options.ekteSkala ? Math.cos(lat) : 1);
+      return L.TileLayer.WMS.prototype.getTileUrl.call(this, c) + '&map_resolution=' + dpi.toFixed(1);
+    }
+  });
+  const terrengLag = (layers, pane, className, ekteSkala) => new TerrengWMS('https://wms.geonorge.no/skwms1/wms.topo', {
+    layers, format: 'image/png', transparent: true, version: '1.3.0', detectRetina: true,
+    pane, className, ekteSkala, maxNativeZoom: 20, maxZoom: 20, attribution: KV_ATTR
+  });
   const base = {
     // På Retina hentes flyfoto ett zoomnivå dypere (skarpere bilde). Esri har bilder til nivå 18 her.
     'Flyfoto': L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { detectRetina: true, maxNativeZoom: RETINA ? 17 : 18, maxZoom: RETINA ? 21 : 20, attribution: 'Flyfoto: Esri, Maxar, Earthstar Geographics' }),
+    'Terreng': L.featureGroup([
+      terrengLag('kd_arealdekkeflate,fkb_arealdekke,kd_vannflate,fkb_vann', 'tilePane', 'terreng-flate', true),
+      terrengLag('kd_hoydekurver,fkb_hoydekurver', 'terrengKurver', 'terreng-kurver', true),
+      terrengLag(['kd_elver', 'kd_veger', 'fkb_samferdsel', 'traktorveg_sti', 'kd_bygninger', 'fkb_bygning', 'kd_hoydepunkt', 'hoydetall5punkt',
+        'hoydetall5linje', 'kd_stedsnavn', 'stedsnavn5punkt', 'stedsnavn5linje', 'stedsnavn1punkt', 'stedsnavn1linje'].join(','), 'terrengDetaljer', 'terreng-detaljer', false)
+    ]),
     'Topografisk': kvLayer('topo'),
     'Topo gråtone': kvLayer('topograatone'),
     'OpenStreetMap': L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxNativeZoom: 19, maxZoom: 20, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>-bidragsytere' })
@@ -991,7 +1023,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     })
   };
   const BASE_NAMES = Object.keys(base);
-  const KILDE = { 'Flyfoto': 'Esri', 'Topografisk': 'Kartverket', 'Topo gråtone': 'Kartverket', 'OpenStreetMap': 'OpenStreetMap' };
+  const KILDE = { 'Flyfoto': 'Esri', 'Terreng': 'Kartverket', 'Topografisk': 'Kartverket', 'Topo gråtone': 'Kartverket', 'OpenStreetMap': 'OpenStreetMap' };
 
   // Kartlagshelse: bytter automatisk lag hvis et lag ikke laster en eneste rute
   const health = {};
@@ -1016,7 +1048,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
     });
   });
   // Terrengskyggen dempes over flyfoto, som har egne skygger.
-  function baseClass() { document.body.classList.toggle('base-flyfoto', currentBase === 'Flyfoto'); }
+  function baseClass() {
+    document.body.classList.toggle('base-flyfoto', currentBase === 'Flyfoto');
+    document.body.classList.toggle('base-terreng', currentBase === 'Terreng');
+  }
   function switchBase(name) {
     if (base[currentBase]) map.removeLayer(base[currentBase]);
     currentBase = name;
