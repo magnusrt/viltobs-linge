@@ -542,9 +542,9 @@ input[type=number]{font-variant-numeric:tabular-nums}
   </div>
   <h3>Testing</h3>
   <div class="testrow">
-    <button class="toggle" type="button" id="sim-toggle" aria-pressed="false"><span>Simuler at jeg står på Linge</span><span class="sw2" aria-hidden="true"></span></button>
+    <button class="toggle" type="button" id="sim-toggle" aria-pressed="false"><span>Simuler at jeg er i campingvogna</span><span class="sw2" aria-hidden="true"></span></button>
     <p class="hint" id="sim-text"></p>
-    <div><button class="chip" type="button" id="sim-reset">Flytt tilbake til startpunktet</button></div>
+    <div><button class="chip" type="button" id="sim-reset">Flytt tilbake til campingvogna</button></div>
     <p class="hint" id="ex-text"></p>
     <div><button class="chip" type="button" id="ex-toggle"></button></div>
   </div>
@@ -616,7 +616,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 
   /* ================= Oppsett ================= */
   const START = { lat: 62.2960, lon: 7.2000, zoom: 14 };   // Linge, Valldal
-  const SIM_START = [62.299126, 7.237897];                  // valgt startpunkt: N 6 931 658  Ø 98 135 (UTM 33)
+  const SIM_START = [62.299201, 7.237866];                  // campingvogna (felles stedsnavn): N 6 931 667  Ø 98 134 (UTM 33)
   const SIM_VER = 2;                                        // øk når startpunktet endres, så gamle lagrede punkt erstattes
   // Nettapp-adressen til Apps Script-skriptet i skript/Code.gs (slutter på /exec). Brukes til felles
   // lagring og snødata. Tom: observasjoner lagres bare i nettleseren, og snødata hentes direkte fra NVE.
@@ -1381,7 +1381,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
     if (nEx) parts.push(el('span', { class: 'pill' }, `${nEx} eksempler vises`, el('button', { type: 'button', text: 'Fjern', onclick: removeExamples })));
     if (filterActive()) parts.push(el('span', { class: 'pill' }, `Filter: ${filtered().length} av ${state.obs.length}`, el('button', { type: 'button', text: 'Nullstill', onclick: resetFilter })));
     if (dbOn() && db.feilGrunn) parts.push(el('span', { class: 'pill' }, db.feilGrunn === 'feil-kode' ? 'Felles lagring: feil kode' : 'Felles lagring er ikke klar', el('button', { type: 'button', text: 'Åpne', onclick: () => openPanel('p-sync') })));
-    if (sim.on) parts.push(el('span', { class: 'pill' }, 'Simulert posisjon: Linge', el('button', { type: 'button', text: 'Slå av', onclick: () => setSim(false) })));
+    if (sim.on) parts.push(el('span', { class: 'pill' }, 'Simulert posisjon: campingvogna', el('button', { type: 'button', text: 'Slå av', onclick: () => setSim(false) })));
     if (!navigator.onLine) parts.push(el('span', { class: 'pill', style: 'white-space:normal' }, dbOn() ? 'Uten nett. Kartet viser bilder som er lagret på telefonen. Observasjoner lagres på telefonen og sendes når det er nett igjen.' : 'Uten nett. Kartet viser bilder som er lagret på telefonen, og observasjoner lagres som vanlig.'));
     if (state.mapFail && navigator.onLine) parts.push(el('span', { class: 'pill', style: 'white-space:normal' }, 'Ingen kartbilder lastet, verken fra Esri, Kartverket eller OpenStreetMap. Sjekk nettforbindelsen, eller om en annonseblokkering stopper dem.'));
     box.replaceChildren(...parts);
@@ -1605,7 +1605,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
 
   /* ================= GPS ================= */
   $('#sim-toggle').addEventListener('click', () => setSim(!sim.on));
-  $('#sim-reset').addEventListener('click', () => { sim.pos = SIM_START.slice(); ui.save({ simPos: sim.pos, simVer: SIM_VER }); applySim(true); toast('Flyttet tilbake til startpunktet'); });
+  $('#sim-reset').addEventListener('click', () => { sim.pos = SIM_START.slice(); ui.save({ simPos: sim.pos, simVer: SIM_VER }); applySim(true); toast('Flyttet tilbake til campingvogna'); });
   const gps = { watch: null, pos: null, acc: null, marker: null, circle: null, centerNext: false, waiting: [] };
   // Simulert posisjon er av for nye brukere. Enheter som har brukt appen før og aldri har slått den av, beholder den.
   if (prefs.sim === undefined) { const brukt = Object.keys(prefs).length > 0; prefs.sim = brukt; ui.save({ sim: brukt }); }
@@ -1652,7 +1652,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   function setSim(on) {
     sim.on = on;
     ui.save({ sim: on });
-    if (on) { applySim(true); toast('Du er nå simulert på Linge'); }
+    if (on) { applySim(true); toast('Du er nå simulert i campingvogna'); }
     else { clearMe(); gps.pos = null; setGpsState('off'); toast('Simulert posisjon er slått av'); }
     renderStatus();
     if (state.panel === 'p-filter') renderFilter();

@@ -23,7 +23,7 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 - Felles lagring: alle som har den felles koden ser de samme observasjonene og stedsnavnene, med navnet på den som la dem inn.
 - Jegere: med felles lagring deles posisjonen din med de andre hvert minutt mens appen er åpen på skjermen. De andre vises med navn og tid siden siste oppdatering, grå når posisjonen er eldre enn 5 minutter, og med prikket spor for siste time. Posisjoner vises til midnatt og kan skjules under kartlag («Jegere»). Er simulert posisjon på, deles den simulerte posisjonen, merket «sim».
 - Egne stedsnavn: trykk «+ Navn» og lagre et navn ved krysset. Navnene kan endres, flyttes med krysset og slettes.
-- Min posisjon (GPS). Testmodus under Filter → Testing simulerer at du står på Linge (N 6 931 658 Ø 98 135). Den er av for nye brukere.
+- Min posisjon (GPS). Testmodus under Filter → Testing simulerer at du er i campingvogna (felles stedsnavn, N 6 931 667 Ø 98 134). Enheter som allerede har flyttet den simulerte prikken, beholder sin plassering. Den er av for nye brukere.
 - Filter per art, person og periode. Retningen dyret gikk vises som pil på markøren.
 - Alder: den hvite ringen rundt en observasjon tømmes med klokka fra ny til 90 dager gammel. Eldre observasjoner har ingen ring.
 - Statistikk: hjort etter kategori med kalv per kolle og kolle per bukk, felte dyr med snittvekt, observasjoner per måned og per time på døgnet.
