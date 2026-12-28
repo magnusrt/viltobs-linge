@@ -542,7 +542,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   </div>
   <h3>Testing</h3>
   <div class="testrow">
-    <button class="toggle" type="button" id="sim-toggle" aria-pressed="false"><span>Simuler at jeg er i campingvogna</span><span class="sw2" aria-hidden="true"></span></button>
+    <button class="toggle" type="button" id="sim-toggle" aria-pressed="false"><span>Simuler at jeg sitter i campingvogna</span><span class="sw2" aria-hidden="true"></span></button>
     <p class="hint" id="sim-text"></p>
     <div><button class="chip" type="button" id="sim-reset">Flytt tilbake til campingvogna</button></div>
     <p class="hint" id="ex-text"></p>
@@ -617,7 +617,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   /* ================= Oppsett ================= */
   const START = { lat: 62.2960, lon: 7.2000, zoom: 14 };   // Linge, Valldal
   const SIM_START = [62.299201, 7.237866];                  // campingvogna (felles stedsnavn): N 6 931 667  Ø 98 134 (UTM 33)
-  const SIM_VER = 2;                                        // øk når startpunktet endres, så gamle lagrede punkt erstattes
+  const SIM_VER = 3;                                        // øk når startpunktet endres, så gamle lagrede punkt erstattes
   // Nettapp-adressen til Apps Script-skriptet i skript/Code.gs (slutter på /exec). Brukes til felles
   // lagring og snødata. Tom: observasjoner lagres bare i nettleseren, og snødata hentes direkte fra NVE.
   const SKRIPT_URL = 'https://script.google.com/macros/s/AKfycbwUJ0ztGsIl32_qsMukPpYx_FBMkB_dlg7mQVHcihJUHlU3gJJcQVk2CjD6wt6eeLt9/exec';
@@ -1652,7 +1652,7 @@ input[type=number]{font-variant-numeric:tabular-nums}
   function setSim(on) {
     sim.on = on;
     ui.save({ sim: on });
-    if (on) { applySim(true); toast('Du er nå simulert i campingvogna'); }
+    if (on) { applySim(true); toast('Du sitter nå i campingvogna (simulert)'); }
     else { clearMe(); gps.pos = null; setGpsState('off'); toast('Simulert posisjon er slått av'); }
     renderStatus();
     if (state.panel === 'p-filter') renderFilter();
