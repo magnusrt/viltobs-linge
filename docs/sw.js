@@ -3,9 +3,9 @@
  * - Kartbilder du har sett lagres på enheten og brukes når de finnes (maks MAX_TILES).
  * - Værdata (Open-Meteo) hentes alltid fra nettet og lagres ikke her.
  */
-const SHELL = 'viltobs-shell-v23';
+const SHELL = 'viltobs-shell-v24';
 const TILES = 'viltobs-tiles-v1';
-const MAX_TILES = 4000;
+const MAX_TILES = 12000;   // ca. 500 MB; Terreng bruker 3–4 bilder per kartrute
 const NAV_TIMEOUT_MS = 5000;
 
 const SHELL_FILES = [
@@ -52,7 +52,7 @@ function withTimeout(promise, ms) {
 }
 
 // Siden: nettet først (så oppdateringer kommer fram), lageret ved dårlig eller ingen dekning.
-// Bare selve appen (ikke f.eks. testsiden i test/) lagres som reserve.
+// Bare selve appen (ikke andre sider under samme adresse) lagres som reserve.
 const ROOT = new URL('./', self.location.href).pathname;
 async function page(req) {
   const cache = await caches.open(SHELL);

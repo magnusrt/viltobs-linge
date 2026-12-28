@@ -28,8 +28,7 @@ Delt kart for å registrere hvor det er observert hjort og rådyr ved Linge i Va
 - Alder: den hvite ringen rundt en observasjon tømmes med klokka fra ny til 90 dager gammel. Eldre observasjoner har ingen ring.
 - Statistikk: hjort etter kategori med kalv per kolle og kolle per bukk, felte dyr med snittvekt, observasjoner per måned og per time på døgnet.
 - Hver observasjon viser koordinater i UTM 33 (EUREF89) og grader, med lenke til norgeibilder.no.
-- Appen kan installeres. En service worker (`docs/sw.js`) gjør at den åpner uten nett, og kartbilder du har sett lagres på enheten (inntil 4000 bilder, også Terreng og terrengskygge).
-- `docs/test/` er en testside for nye kart. Den bruker de samme dataene som appen, men har ingen service worker.
+- Appen kan installeres. En service worker (`docs/sw.js`) gjør at den åpner uten nett, og kartbilder du har sett lagres på enheten (inntil 12 000 bilder, omtrent 500 MB, også Terreng og terrengskygge).
 
 ## Snøforhold
 
