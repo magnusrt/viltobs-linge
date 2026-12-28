@@ -21,23 +21,29 @@
  *      Har du implementert før: Administrer implementeringer → blyanten → Ny versjon.
  */
 
-var VERSJON = 6;
+var VERSJON = 7;
 var NVE = 'https://gts.nve.no/api/GridTimeSeries/';
 var REGNEARK_NAVN = 'Linge viltobs – data';
 
-// Hjort som i «Sett hjort»-skjemaet og elg som i «Sett elg» (kalver føres under Kalv, også kalver som følger ku).
-// Felte dyr som i skjemaene (hjort og elg) og med kjønn og kje/voksen (rådyr).
+// Sette dyr: hjort som i «Sett hjort», elg som i «Sett elg» (kalver føres under Kalv, også kalver som følger ku),
+// rådyr som bukk/geit/kje og villrein som ved telling (bukk, simle, ungdyr, kalv).
+// Felte dyr som i skjemaene (hjort og elg), som i fellingsstatistikken (villrein) og med kjønn og kje/voksen (rådyr).
 var HJORT_KAT = [['spissbukk', 'Spissbukk'], ['eldrebukk', 'Eldre bukk'], ['kolle', 'Kolle'], ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
 var ELG_KAT = [['okse', 'Okse'], ['kuutenkalv', 'Ku uten kalv'], ['ku1kalv', 'Ku med 1 kalv'], ['ku2kalv', 'Ku med 2+ kalver'],
   ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
-// Alle kategorikolonnene i arket. Kalv og Ukjent brukes av både hjort og elg; kolonnen Art skiller dem.
-var KAT_KOL = HJORT_KAT.concat(ELG_KAT).map(function (k) { return k[1]; })
-  .filter(function (l, i, a) { return a.indexOf(l) === i; });
-function katListe(art) { return String(art || '').trim().toLowerCase() === 'elg' ? ELG_KAT : HJORT_KAT; }
+var RADYR_KAT = [['bukk', 'Bukk'], ['geit', 'Geit'], ['kje', 'Kje'], ['ukjent', 'Ukjent']];
+var REIN_KAT = [['bukk', 'Bukk'], ['simle', 'Simle'], ['ungdyr', 'Ungdyr'], ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
+var KAT_PER_ART = { 'hjort': HJORT_KAT, 'elg': ELG_KAT, 'rådyr': RADYR_KAT, 'villrein': REIN_KAT };
+// Alle kategorikolonnene i arket. Samme kolonne (f.eks. Kalv, Bukk, Ukjent) deles av flere arter; kolonnen Art skiller dem.
+var KAT_KOL = [HJORT_KAT, ELG_KAT, RADYR_KAT, REIN_KAT].reduce(function (a, l) { return a.concat(l); }, [])
+  .map(function (k) { return k[1]; }).filter(function (l, i, a) { return a.indexOf(l) === i; });
+// Kategoriene for en art, eller null for arter uten egne kolonner (da lagres kategoriene i kolonnen Ekstra)
+function katListe(art) { return KAT_PER_ART[String(art || '').trim().toLowerCase()] || null; }
 var SKUTT_KAT = {
   hannkalv: 'Hannkalv', hunnkalv: 'Hunnkalv', bukk15: 'Bukk 1½ år', kolle15: 'Kolle 1½ år',
   bukk25: 'Bukk 2½ år og eldre', kolle25: 'Kolle 2½ år og eldre',
   okse15: 'Okse 1½ år', kvige15: 'Kvige 1½ år', okse25: 'Okse 2½ år og eldre', ku25: 'Ku 2½ år og eldre',
+  simle15: 'Simle 1½ år', simle25: 'Simle 2½ år og eldre',
   bukkekje: 'Bukkekje', geitekje: 'Geitekje', bukk: 'Bukk', geit: 'Geit'
 };
 var KOL_OBS = ['ID', 'Tidspunkt', 'Art', 'Antall'].concat(KAT_KOL, [
@@ -166,9 +172,11 @@ function tomRad(n) { var r = []; for (var i = 0; i < n; i++) r.push(''); return 
 // «bilder» står ikke her: lista med bilde-ID-er lagres i Ekstra, mens kolonnen Bilder har lenker du kan klikke på
 var KJENTE_OBS = ['id', 'tid', 'art', 'antall', 'kat', 'gikk', 'vaer', 'vind', 'sno', 'lat', 'lon', 'observator',
   'skudd', 'vaerdata', 'snodata', 'registrert', 'endret', 'slettet', 'eksempel'];
+var KJENTE_UTEN_KAT = KJENTE_OBS.filter(function (k) { return k !== 'kat'; });   // arter uten egne kolonner: kategoriene i Ekstra
 
 function tilRadObs(x, t) {
   var kat = x.kat && typeof x.kat === 'object' ? x.kat : null;
+  var liste = katListe(x.art);
   var sk = x.skudd && typeof x.skudd === 'object' ? x.skudd : null;
   var v = {
     'ID': x.id, 'Tidspunkt': tekst(x.tid, 20).replace('T', ' '), 'Art': tekst(x.art, 30), 'Antall': tall(x.antall),
@@ -179,10 +187,10 @@ function tilRadObs(x, t) {
     'Skuddplass bredde': sk ? tall(sk.lat) : '', 'Skuddplass lengde': sk ? tall(sk.lon) : '',
     'Bilder': bildeLenker(x.bilder),
     'Værdata': tekst(x.vaerdata, 600), 'Snødata': tekst(x.snodata, 600), 'Registrert': tekst(x.registrert, 40),
-    'Endret': new Date(t).toISOString(), 'Slettet': '', 'Ekstra': ekstra(x, KJENTE_OBS)
+    'Endret': new Date(t).toISOString(), 'Slettet': '', 'Ekstra': ekstra(x, liste ? KJENTE_OBS : KJENTE_UTEN_KAT)
   };
   KAT_KOL.forEach(function (l) { v[l] = ''; });
-  if (kat) katListe(x.art).forEach(function (k) { v[k[1]] = tall(kat[k[0]]); });
+  if (kat && liste) liste.forEach(function (k) { v[k[1]] = tall(kat[k[0]]); });
   return v;
 }
 
@@ -190,7 +198,7 @@ function fraRadObs(g) {
   var lat = tallInn(g('Breddegrad')), lon = tallInn(g('Lengdegrad'));
   if (lat === null || lon === null) return null;
   var liste = katListe(g('Art'));
-  var harKat = liste.some(function (k) { return g(k[1]) !== ''; });
+  var harKat = !!liste && liste.some(function (k) { return g(k[1]) !== ''; });
   var kat = null, sum = 0;
   if (harKat) {
     kat = {};

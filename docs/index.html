@@ -471,6 +471,8 @@ input[type=number]{font-variant-numeric:tabular-nums}
     </fieldset>
     <div class="counts" id="f-hjort" hidden></div>
     <div class="counts" id="f-elg" hidden></div>
+    <div class="counts" id="f-rdyr" hidden></div>
+    <div class="counts" id="f-rein" hidden></div>
     <div class="counts" id="f-raadyr" hidden></div>
     <div class="skutt">
       <button class="chip" type="button" id="f-skutt" aria-pressed="false">Dyr skutt</button>
@@ -635,16 +637,27 @@ input[type=number]{font-variant-numeric:tabular-nums}
   // Som i «Sett elg»: kyr telles i sin kategori, kalvene (også de som følger ku) under Kalv
   const ELG_KAT = [['okse', 'Okse'], ['kuutenkalv', 'Ku uten kalv'], ['ku1kalv', 'Ku med 1 kalv'], ['ku2kalv', 'Ku med 2+ kalver'],
     ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
-  const KAT = { Hjort: HJORT_KAT, Elg: ELG_KAT };
-  // Elgkategoriene krever skriptversjon 6 (egne kolonner i regnearket). Med eldre skript registreres elg med antall.
-  const ELG_SKRIPT = 6;
-  const elgKatOk = () => !dbOn() || (Number(db.versjon) || 0) >= ELG_SKRIPT;
-  // Felte dyr: hjort og elg som i skjemaene, rådyr med kjønn og kje/voksen
+  // Rådyr som bukk/geit/kje, villrein som ved telling (bukk, simle, ungdyr, kalv)
+  const RADYR_KAT = [['bukk', 'Bukk'], ['geit', 'Geit'], ['kje', 'Kje'], ['ukjent', 'Ukjent']];
+  const REIN_KAT = [['bukk', 'Bukk'], ['simle', 'Simle'], ['ungdyr', 'Ungdyr'], ['kalv', 'Kalv'], ['ukjent', 'Ukjent']];
+  const KAT = { Hjort: HJORT_KAT, Elg: ELG_KAT, 'Rådyr': RADYR_KAT, Villrein: REIN_KAT };
+  // Skjemafeltene for artene med kategorier, og skriptversjonen som har egne kolonner for dem i regnearket.
+  // Med eldre skript registreres arten med antall, så kategoriene ikke går tapt.
+  const KAT_SKJEMA = {
+    Hjort: { boks: 'f-hjort', pre: 'f-k-', sum: 'f-total', skript: 0, feil: 'spissbukk, eldre bukk, kolle, kalv eller ukjent' },
+    Elg: { boks: 'f-elg', pre: 'f-e-', sum: 'f-total-elg', skript: 6, feil: 'okse, ku, kalv eller ukjent', hint: 'Kalver føres under Kalv, også kalver som følger ku.' },
+    'Rådyr': { boks: 'f-rdyr', pre: 'f-r-', sum: 'f-total-rdyr', skript: 7, feil: 'bukk, geit, kje eller ukjent' },
+    Villrein: { boks: 'f-rein', pre: 'f-v-', sum: 'f-total-rein', skript: 7, feil: 'bukk, simle, ungdyr, kalv eller ukjent' }
+  };
+  const katOk = art => !!KAT_SKJEMA[art] && (!dbOn() || (Number(db.versjon) || 0) >= KAT_SKJEMA[art].skript);
+  // Felte dyr: hjort og elg som i skjemaene, villrein som i fellingsstatistikken, rådyr med kjønn og kje/voksen
   const SKUTT_KAT = {
     Hjort: [['hannkalv', 'Hannkalv'], ['hunnkalv', 'Hunnkalv'], ['bukk15', 'Bukk 1½ år'], ['kolle15', 'Kolle 1½ år'], ['bukk25', 'Bukk 2½ år og eldre'], ['kolle25', 'Kolle 2½ år og eldre']],
     'Rådyr': [['bukkekje', 'Bukkekje'], ['geitekje', 'Geitekje'], ['bukk', 'Bukk'], ['geit', 'Geit']],
     Elg: [['hannkalv', 'Hannkalv'], ['hunnkalv', 'Hunnkalv'], ['okse15', 'Okse 1½ år'], ['kvige15', 'Kvige 1½ år'],
-      ['okse25', 'Okse 2½ år og eldre'], ['ku25', 'Ku 2½ år og eldre']]
+      ['okse25', 'Okse 2½ år og eldre'], ['ku25', 'Ku 2½ år og eldre']],
+    Villrein: [['hannkalv', 'Hannkalv'], ['hunnkalv', 'Hunnkalv'], ['bukk15', 'Bukk 1½ år'], ['simle15', 'Simle 1½ år'],
+      ['bukk25', 'Bukk 2½ år og eldre'], ['simle25', 'Simle 2½ år og eldre']]
   };
   function skuttNavn(k) {
     for (const a in SKUTT_KAT) { const f = SKUTT_KAT[a].find(x => x[0] === k); if (f) return f[1]; }
@@ -1832,19 +1845,19 @@ input[type=number]{font-variant-numeric:tabular-nums}
     return el('div', { class: 'cnt' }, el('label', { for: id, text: label }),
       el('div', { class: 'step' }, btn(-1, `Én færre, ${label.toLowerCase()}`), inp, btn(1, `Én til, ${label.toLowerCase()}`)));
   }
-  $('#f-hjort').replaceChildren(...HJORT_KAT.map(([k, l]) => cntRow('f-k-' + k, l)),
-    el('p', { class: 'total' }, 'Totalt ', el('b', { id: 'f-total', text: '0' }), ' hjort'));
+  Object.entries(KAT_SKJEMA).forEach(([art, s]) => {
+    $('#' + s.boks).replaceChildren(...KAT[art].map(([k, l]) => cntRow(s.pre + k, l)),
+      ...(s.hint ? [el('p', { class: 'hint', text: s.hint })] : []),
+      el('p', { class: 'total' }, 'Totalt ', el('b', { id: s.sum, text: '0' }), ' ' + art.toLowerCase()));
+  });
   $('#f-raadyr').replaceChildren(cntRow('f-antall', 'Antall rådyr'));
-  $('#f-elg').replaceChildren(...ELG_KAT.map(([k, l]) => cntRow('f-e-' + k, l)),
-    el('p', { class: 'hint', text: 'Kalver føres under Kalv, også kalver som følger ku.' }),
-    el('p', { class: 'total' }, 'Totalt ', el('b', { id: 'f-total-elg', text: '0' }), ' elg'));
   function readKat(art) {
-    const pre = art === 'Elg' ? 'f-e-' : 'f-k-', k = {};
-    (KAT[art] || HJORT_KAT).forEach(([key]) => { k[key] = Math.max(0, parseInt($('#' + pre + key).value, 10) || 0); });
+    const s = KAT_SKJEMA[art], k = {};
+    KAT[art].forEach(([key]) => { k[key] = Math.max(0, parseInt($('#' + s.pre + key).value, 10) || 0); });
     return k;
   }
   const sumKat = art => Object.values(readKat(art)).reduce((a, b) => a + b, 0);
-  function updTotal() { $('#f-total').textContent = sumKat('Hjort'); $('#f-total-elg').textContent = sumKat('Elg'); }
+  function updTotal() { Object.entries(KAT_SKJEMA).forEach(([art, s]) => { $('#' + s.sum).textContent = sumKat(art); }); }
   // Artsnavn slik det lagres: kjente arter med riktig skrivemåte, ellers stor forbokstav
   function artNavn(t) {
     const s = String(t || '').trim().replace(/\s+/g, ' ').slice(0, 30);
@@ -1872,11 +1885,10 @@ input[type=number]{font-variant-numeric:tabular-nums}
       ? [el('optgroup', { label: 'Mest registrert av deg' }, brukt.map(opt)), el('optgroup', { label: 'Andre arter' }, andre.map(opt), annen)]
       : [...andre.map(opt), annen]));
   }
-  // Viser feltene som hører til arten: kategorier for hjort, antall for de andre
+  // Viser feltene som hører til arten: kategorier for hjort, elg, rådyr og villrein, antall for de andre
   function visArt() {
-    const a = selection.art, medKat = a === 'Hjort' || (a === 'Elg' && elgKatOk());
-    $('#f-hjort').hidden = a !== 'Hjort';
-    $('#f-elg').hidden = !(a === 'Elg' && medKat);
+    const a = selection.art, medKat = katOk(a);
+    Object.entries(KAT_SKJEMA).forEach(([art, s]) => { $('#' + s.boks).hidden = !(a === art && medKat); });
     $('#f-raadyr').hidden = !a || medKat;
     if (a && !medKat) {
       const v = $('#f-antall').value;
@@ -2907,9 +2919,11 @@ input[type=number]{font-variant-numeric:tabular-nums}
     $('#f-vekt').value = o.skudd && o.skudd.vekt != null ? o.skudd.vekt : '';
     showSkudd();
     visSkjemaBilder();
-    HJORT_KAT.forEach(([k]) => { $('#f-k-' + k).value = o.kat && art0 === 'Hjort' ? (Number(o.kat[k]) || 0) : 0; });
-    // Elg uten kategorier (registrert før de kom): antallet legges under Ukjent
-    ELG_KAT.forEach(([k]) => { $('#f-e-' + k).value = art0 !== 'Elg' ? 0 : o.kat ? (Number(o.kat[k]) || 0) : (k === 'ukjent' && o.id ? (o.antall || 0) : 0); });
+    // Observasjoner uten kategorier (registrert før de kom): antallet legges under Ukjent (ikke for hjort)
+    Object.entries(KAT_SKJEMA).forEach(([art, s]) => KAT[art].forEach(([k]) => {
+      $('#' + s.pre + k).value = art0 !== art ? 0
+        : o.kat ? (Number(o.kat[k]) || 0) : (k === 'ukjent' && o.id && art !== 'Hjort' ? (o.antall || 0) : 0);
+    }));
     updTotal();
     $('#f-antall').value = o.art && canon(o.art) !== 'Hjort' ? (o.antall || 1) : 1;
     $('#f-tid').value = o.tid || osloNow();
@@ -3109,19 +3123,18 @@ input[type=number]{font-variant-numeric:tabular-nums}
     const errEl = $('#f-err');
     const fail = (t, f) => { errEl.textContent = t; errEl.hidden = false; if (f) f.focus(); };
     if (!art) return $('#f-art').value === ANNEN_ART ? fail('Skriv inn arten.', $('#f-art-annen')) : fail('Velg art.', $('#f-art'));
-    if (art === 'Hjort' || (art === 'Elg' && elgKatOk())) {
+    if (katOk(art)) {
+      const s = KAT_SKJEMA[art];
       kat = readKat(art);
       antall = Object.values(kat).reduce((a, b) => a + b, 0);
-      if (antall < 1) return art === 'Elg'
-        ? fail('Angi antall for minst én kategori (okse, ku, kalv eller ukjent).', $('#f-e-okse'))
-        : fail('Angi antall for minst én kategori (spissbukk, eldre bukk, kolle, kalv eller ukjent).', $('#f-k-spissbukk'));
+      if (antall < 1) return fail(`Angi antall for minst én kategori (${s.feil}).`, $('#' + s.pre + KAT[art][0][0]));
     } else {
       antall = parseInt($('#f-antall').value, 10);
       if (!(antall >= 1 && antall <= 99)) return fail('Antall må være mellom 1 og 99.', $('#f-antall'));
     }
     let skudd = null;
     if (d.skudd) {
-      const kats = SKUTT_KAT[art];   // andre arter enn hjort og rådyr har ingen kategorier og lagres som «Skutt»
+      const kats = SKUTT_KAT[art];   // arter uten kategorier for felte dyr lagres som «Skutt»
       if (kats && !d.skudd.kat) return fail('Velg hvilket dyr som ble skutt.');
       if (d.skudd.lat == null) return fail('Velg skuddplass: «Min posisjon» eller «Velg med krysset».');
       const v = parseFloat(String($('#f-vekt').value).replace(',', '.'));

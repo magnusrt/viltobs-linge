@@ -3,7 +3,7 @@
  * - Kartbilder du har sett lagres på enheten og brukes når de finnes (maks MAX_TILES).
  * - Værdata (Open-Meteo) hentes alltid fra nettet og lagres ikke her.
  */
-const SHELL = 'viltobs-shell-v26';
+const SHELL = 'viltobs-shell-v27';
 const TILES = 'viltobs-tiles-v1';
 const MAX_TILES = 12000;   // ca. 500 MB; Terreng bruker 3–4 bilder per kartrute
 const NAV_TIMEOUT_MS = 5000;
